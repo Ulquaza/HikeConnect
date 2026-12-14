@@ -1,5 +1,7 @@
-﻿using HikeConnect.Api.Extensions;
+using HikeConnect.Api.Extensions;
+using HikeConnect.Core.Dtos;
 using HikeConnect.Core.Interfaces;
+using HikeConnect.Core.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -34,34 +36,48 @@ namespace HikeConnect.Api.Controllers
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
         {
-            var request = await _participationRequestService.GetByIdAsync(id, ct);
+            if (!User.TryGetUserId(out var callerId))
+            {
+                return Unauthorized();
+            }
+
+            var request = await _participationRequestService.GetByIdAsync(id, callerId, User.IsInRole("Admin"), ct);
             return request is null
                 ? NotFound()
                 : Ok(request);
         }
 
+        /// <summary>
+        /// Заявки похода: инициатору — все кандидаты с совместимостью, остальным — принятые участники и своя заявка.
+        /// </summary>
         [HttpGet("trip/{tripId:guid}")]
         public async Task<IActionResult> GetByTripId(Guid tripId, CancellationToken ct)
         {
-            var requests = await _participationRequestService.GetByTripIdAsync(tripId, ct);
+            if (!User.TryGetUserId(out var callerId))
+            {
+                return Unauthorized();
+            }
+
+            var requests = await _participationRequestService.GetByTripIdAsync(tripId, callerId, ct);
             return Ok(requests);
         }
 
         [HttpGet("user/{userId:guid}")]
         public async Task<IActionResult> GetByUserId(Guid userId, CancellationToken ct)
         {
+            if (!User.TryGetUserId(out var callerId))
+            {
+                return Unauthorized();
+            }
+
+            // Свои заявки доступны пользователю, чужие — только администратору (Р2 F1).
+            if (userId != callerId && !User.IsInRole("Admin"))
+            {
+                return Forbid();
+            }
+
             var requests = await _participationRequestService.GetByUserIdAsync(userId, ct);
             return Ok(requests);
-        }
-
-        [Authorize(Roles = "Admin")]
-        [HttpPatch("{requestId:guid}")]
-        public async Task<IActionResult> Update(Guid requestId, CancellationToken ct)
-        {
-            var request = await _participationRequestService.UpdateAsync(requestId, ct);
-            return request is null
-                ? NotFound()
-                : Ok(request);
         }
 
         [Authorize(Roles = "Admin")]
@@ -69,7 +85,7 @@ namespace HikeConnect.Api.Controllers
         public async Task<IActionResult> Delete(Guid requestId, CancellationToken ct)
         {
             await _participationRequestService.DeleteAsync(requestId, ct);
-            return Ok();
+            return NoContent();
         }
 
         [HttpPatch("{requestId:guid}/approve")]
@@ -80,10 +96,8 @@ namespace HikeConnect.Api.Controllers
                 return Unauthorized();
             }
 
-            var request = await _participationRequestService.ApproveAsync(requestId, organizerId, ct);
-            return request is null
-                ? BadRequest()
-                : Ok(request);
+            var result = await _participationRequestService.ApproveAsync(requestId, organizerId, ct);
+            return ToActionResult(result);
         }
 
         [HttpPatch("{requestId:guid}/reject")]
@@ -94,10 +108,8 @@ namespace HikeConnect.Api.Controllers
                 return Unauthorized();
             }
 
-            var request = await _participationRequestService.RejectAsync(requestId, organizerId, ct);
-            return request is null
-                ? BadRequest()
-                : Ok(request);
+            var result = await _participationRequestService.RejectAsync(requestId, organizerId, ct);
+            return ToActionResult(result);
         }
 
         [HttpPatch("{requestId:guid}/cancel")]
@@ -108,10 +120,26 @@ namespace HikeConnect.Api.Controllers
                 return Unauthorized();
             }
 
-            var request = await _participationRequestService.CancelAsync(requestId, userId, ct);
-            return request is null
-                ? BadRequest()
-                : Ok(request);
+            var result = await _participationRequestService.CancelAsync(requestId, userId, ct);
+            return ToActionResult(result);
+        }
+
+        private IActionResult ToActionResult(ServiceResult<ParticipationRequestDto> result)
+        {
+            if (result.IsSuccess)
+            {
+                return result.Value is null
+                    ? NotFound()
+                    : Ok(result.Value);
+            }
+
+            return result.Error switch
+            {
+                ServiceError.NotFound => NotFound(),
+                ServiceError.Forbidden => Forbid(),
+                ServiceError.Conflict => Conflict(),
+                _ => BadRequest()
+            };
         }
     }
 }

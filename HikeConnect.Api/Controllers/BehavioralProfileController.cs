@@ -1,6 +1,5 @@
 using HikeConnect.Api.Extensions;
 using HikeConnect.Core.Dtos;
-using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -89,31 +88,12 @@ namespace HikeConnect.Api.Controllers
                 : Ok(profile);
         }
 
-        [HttpPut]
-        public async Task<IActionResult> Update([FromBody] BehavioralProfile profile, CancellationToken cancellationToken)
-        {
-            if (!User.TryGetUserId(out var authorId))
-            {
-                return Unauthorized();
-            }
-
-            var updatedProfile = await _behavioralProfileService.UpdateAsync(profile, authorId, cancellationToken);
-            return updatedProfile is null
-                ? NotFound()
-                : Ok(updatedProfile);
-        }
-        
         [Authorize(Roles = "Admin")]
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
         {
-            if (!User.TryGetUserId(out var authorId))
-            {
-                return Unauthorized();
-            }
-
             await _behavioralProfileService.DeleteAsync(id, cancellationToken);
-            return Ok();
+            return NoContent();
         }
     }
 }

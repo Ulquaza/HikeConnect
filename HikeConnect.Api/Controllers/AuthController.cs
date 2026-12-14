@@ -101,7 +101,7 @@ namespace HikeConnect.Api.Controllers
             var user = await _authManager.GetUserByIdAsync(id);
             return user is null
                 ? NotFound()
-                : Ok(user);
+                : Ok(UserProfileDto.From(user));
         }
 
         [HttpGet("user/username/{userName}")]
@@ -110,7 +110,7 @@ namespace HikeConnect.Api.Controllers
             var user = await _authManager.GetUserByUserNameAsync(userName);
             return user is null
                 ? NotFound()
-                : Ok(user);
+                : Ok(UserProfileDto.From(user));
         }
 
         [Authorize]
@@ -125,7 +125,7 @@ namespace HikeConnect.Api.Controllers
             var user = await _authManager.UpdateBioAsync(userId, request.Bio);
             return user is null
                 ? BadRequest()
-                : Ok(user);
+                : Ok(UserProfileDto.From(user));
         }
     }
 }

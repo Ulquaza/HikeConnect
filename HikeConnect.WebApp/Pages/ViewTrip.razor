@@ -1,4 +1,4 @@
-﻿@page "/trip/{id:guid}"
+@page "/trip/{id:guid}"
 
 @attribute [Authorize]
 
@@ -79,57 +79,10 @@ else
 
         @if (!_isAuthor)
         {
-            <section class="view-trip-compatibility">
-                <div class="view-trip-compatibility-circle"
-                     style="--compatibility-percent:@($"{_compatibilityPercentage}%");">
-                    <div class="view-trip-compatibility-inner">
-                        <div class="view-trip-compatibility-value">@_compatibilityPercentage%</div>
-                        <div class="view-trip-compatibility-label">Совместимость</div>
-                    </div>
-                </div>
-            </section>
-
-            <section class="card view-trip-risks">
-                <h2>Анализ рисков</h2>
-
-                @if (_riskScales.Count == 0 && _matchScales.Count == 0)
-                {
-                    <p class="view-trip-empty">Существенных рисков не выявлено.</p>
-                }
-                else
-                {
-                    @if (_riskScales.Count == 0)
-                    {
-                        <p class="view-trip-empty">Существенных рисков не выявлено.</p>
-                    }
-                    @foreach (var scale in _riskScales)
-                    {
-                        <div class="view-trip-risk-item">
-                            <div class="view-trip-risk-head">
-                                <span>@scale.Title</span>
-                                <span>@scale.Percent%</span>
-                            </div>
-                            <div class="view-trip-risk-track">
-                                <div class="view-trip-risk-fill" style="width:@($"{scale.Percent}%");"></div>
-                            </div>
-                            <p>@scale.Message</p>
-                        </div>
-                    }
-                    @foreach (var scale in _matchScales)
-                    {
-                        <div class="view-trip-risk-item view-trip-risk-item--match">
-                            <div class="view-trip-risk-head">
-                                <span>@scale.Title</span>
-                                <span>@scale.Percent%</span>
-                            </div>
-                            <div class="view-trip-risk-track">
-                                <div class="view-trip-risk-fill view-trip-risk-fill--match" style="width:@($"{scale.Percent}%");"></div>
-                            </div>
-                            <p>@scale.Message</p>
-                        </div>
-                    }
-                }
-            </section>
+            <CompatibilityPanel Percentage="_compatibilityReport?.CompatibilityPercentage"
+                                RiskPoints="_compatibilityReport?.RiskPoints"
+                                MatchPoints="_compatibilityReport?.MatchPoints"
+                                SummaryText="_compatibilityReport?.SummaryText" />
         }
 
         <section class="card view-trip-members">
@@ -217,6 +170,20 @@ else
                                         @participant.DisplayName
                                     </a>
                                 }
+
+                                @if (participant.HasBehavioralProfile == false)
+                                {
+                                    <div class="view-trip-user-hint">Ещё не проходил поведенческий опрос</div>
+                                }
+                                else if (participant.CompatibilityPercentage is int compatibilityPercent)
+                                {
+                                    <div class="view-trip-user-match">@compatibilityPercent% совпадение</div>
+
+                                    @if (!string.IsNullOrWhiteSpace(participant.RiskSummary))
+                                    {
+                                        <div class="view-trip-user-hint">Риски: @participant.RiskSummary</div>
+                                    }
+                                }
                             </div>
                         }
                     }
@@ -229,9 +196,8 @@ else
 @code {
     [Parameter] public Guid Id { get; set; }
 
-    private Trip? _trip;
+    private TripDto? _trip;
     private CompatibilityReport? _compatibilityReport;
-    private int _compatibilityPercentage;
     private bool _isLoading = true;
     private bool _isJoining;
     private bool _isTripStatusChanging;
@@ -241,8 +207,6 @@ else
     private string _tripPublishButtonText = "Закрыть набор";
     private readonly List<TripParticipantViewModel> _approvedParticipants = [];
     private readonly List<TripParticipantViewModel> _pendingParticipants = [];
-    private readonly List<RiskScaleViewModel> _riskScales = [];
-    private readonly List<RiskScaleViewModel> _matchScales = [];
     private readonly HashSet<Guid> _processingRequestIds = [];
 
     protected override async Task OnParametersSetAsync()
@@ -252,10 +216,7 @@ else
         _approvedParticipants.Clear();
         _pendingParticipants.Clear();
         _myPendingRequestId = null;
-        _riskScales.Clear();
-        _matchScales.Clear();
         _compatibilityReport = null;
-        _compatibilityPercentage = 0;
 
         await LoadTripAsync();
 
@@ -276,7 +237,7 @@ else
 
     private async Task LoadTripAsync()
     {
-        _trip = await Http.GetFromJsonAsync<Trip>($"{ApiRoutes.Trip.ById}{Id}");
+        _trip = await Http.GetFromJsonAsync<TripDto>($"{ApiRoutes.Trip.ById}{Id}");
     }
 
     private async Task LoadParticipationRequestsAsync()
@@ -291,13 +252,13 @@ else
         _myPendingRequestId = null;
 
         var requests = await Http.GetFromJsonAsync<List<ParticipationRequestDto>>($"{ApiRoutes.ParticipationRequest.ByTripId}{_trip.Id}") ?? [];
-        var authorDisplayName = !string.IsNullOrWhiteSpace(_trip.Author?.FullName)
-            ? _trip.Author.FullName
-            : !string.IsNullOrWhiteSpace(_trip.Author?.UserName)
-                ? _trip.Author.UserName
+        var authorDisplayName = !string.IsNullOrWhiteSpace(_trip.AuthorFullName)
+            ? _trip.AuthorFullName
+            : !string.IsNullOrWhiteSpace(_trip.AuthorUserName)
+                ? _trip.AuthorUserName
                 : "Организатор";
 
-        _approvedParticipants.Add(new TripParticipantViewModel(Guid.Empty, authorDisplayName, _trip.Author?.UserName));
+        _approvedParticipants.Add(new TripParticipantViewModel(Guid.Empty, authorDisplayName, _trip.AuthorUserName));
 
         foreach (var request in requests)
         {
@@ -316,7 +277,13 @@ else
             {
                 if (_isAuthor)
                 {
-                    _pendingParticipants.Add(new TripParticipantViewModel(request.Id, displayName, request.UserName));
+                    _pendingParticipants.Add(new TripParticipantViewModel(
+                        request.Id,
+                        displayName,
+                        request.UserName,
+                        request.HasBehavioralProfile,
+                        request.CompatibilityPercentage,
+                        BuildRiskSummary(request.RiskPoints)));
                 }
 
                 if (request.UserId == Auth.UserId)
@@ -325,6 +292,23 @@ else
                 }
             }
         }
+    }
+
+    private static string? BuildRiskSummary(IReadOnlyList<CompatibilityPoint>? riskPoints)
+    {
+        if (riskPoints is null || riskPoints.Count == 0)
+        {
+            return null;
+        }
+
+        var labels = riskPoints
+            .OrderByDescending(point => point.Weight)
+            .Select(point => string.IsNullOrWhiteSpace(point.Label) ? point.Code : point.Label!)
+            .Where(label => !string.IsNullOrWhiteSpace(label))
+            .Take(2)
+            .ToList();
+
+        return labels.Count == 0 ? null : string.Join(", ", labels);
     }
 
     private void SyncTripActionButtonText()
@@ -347,52 +331,21 @@ else
             return;
         }
 
-        var response = await Http.PostAsync($"{ApiRoutes.CompatibilityReport.Base}/{_trip.AuthorId}", content: null);
-        if (response.IsSuccessStatusCode)
+        var postResponse = await Http.PostAsync($"{ApiRoutes.CompatibilityReport.Base}/{_trip.AuthorId}", content: null);
+        if (postResponse.IsSuccessStatusCode)
         {
-            _compatibilityReport = await response.Content.ReadFromJsonAsync<CompatibilityReport>();
+            _compatibilityReport = await postResponse.Content.ReadFromJsonAsync<CompatibilityReport>();
+            return;
         }
 
-        if (_compatibilityReport is null)
-        {
-            _compatibilityReport = await Http.GetFromJsonAsync<CompatibilityReport>($"{ApiRoutes.CompatibilityReport.ByTargetId}{_trip.AuthorId}");
-        }
-
-        if (_compatibilityReport is null)
+        // Отчёт не создаётся, если у кого-то нет поведенческого профиля — это не ошибка страницы.
+        var getResponse = await Http.GetAsync($"{ApiRoutes.CompatibilityReport.ByTargetId}{_trip.AuthorId}");
+        if (!getResponse.IsSuccessStatusCode)
         {
             return;
         }
 
-        _compatibilityPercentage = Math.Clamp(_compatibilityReport.CompatibilityPercentage, 0, 100);
-
-        var riskPoints = _compatibilityReport.RiskPoints?.ToList() ?? [];
-        var matchPoints = _compatibilityReport.MatchPoints?.ToList() ?? [];
-
-        var allWeights = riskPoints.Select(p => p.Weight).Concat(matchPoints.Select(p => p.Weight)).ToList();
-        if (allWeights.Count == 0)
-        {
-            return;
-        }
-
-        var maxWeight = Math.Max(1, allWeights.Max());
-
-        foreach (var point in riskPoints)
-        {
-            var percent = Math.Clamp((int)Math.Round(point.Weight * 100d / maxWeight), 5, 100);
-            _riskScales.Add(new RiskScaleViewModel(
-                Title: ResolvePointTitle(point),
-                Message: point.Message,
-                Percent: percent));
-        }
-
-        foreach (var point in matchPoints)
-        {
-            var percent = Math.Clamp((int)Math.Round(point.Weight * 100d / maxWeight), 5, 100);
-            _matchScales.Add(new RiskScaleViewModel(
-                Title: ResolvePointTitle(point),
-                Message: point.Message,
-                Percent: percent));
-        }
+        _compatibilityReport = await getResponse.Content.ReadFromJsonAsync<CompatibilityReport>();
     }
 
     private async Task ToggleParticipationAsync()
@@ -457,7 +410,7 @@ else
         var response = await Http.PatchAsync(route, content: null);
         if (response.IsSuccessStatusCode)
         {
-            var updatedTrip = await response.Content.ReadFromJsonAsync<Trip>();
+            var updatedTrip = await response.Content.ReadFromJsonAsync<TripDto>();
             if (updatedTrip is not null)
             {
                 _trip = updatedTrip;
@@ -548,27 +501,11 @@ else
         return "Участник";
     }
 
-    private static string ResolvePointTitle(CompatibilityPoint point)
-    {
-        if (!string.IsNullOrWhiteSpace(point.Label))
-        {
-            return point.Label;
-        }
-
-        return HumanizeCode(point.Code);
-    }
-
-    private static string HumanizeCode(string? code)
-    {
-        if (string.IsNullOrWhiteSpace(code))
-        {
-            return "Параметр";
-        }
-
-        return code.Replace('_', ' ');
-    }
-
-    private sealed record TripParticipantViewModel(Guid RequestId, string DisplayName, string? UserName);
-    private sealed record RiskScaleViewModel(string Title, string Message, int Percent);
-
+    private sealed record TripParticipantViewModel(
+        Guid RequestId,
+        string DisplayName,
+        string? UserName,
+        bool? HasBehavioralProfile = null,
+        int? CompatibilityPercentage = null,
+        string? RiskSummary = null);
 }
