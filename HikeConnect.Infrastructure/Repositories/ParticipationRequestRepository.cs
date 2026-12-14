@@ -1,4 +1,4 @@
-﻿using HikeConnect.Core.Entities;
+using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
 using HikeConnect.Infrastructure.Contexts;
 using Microsoft.EntityFrameworkCore;
@@ -85,7 +85,8 @@ namespace HikeConnect.Infrastructure.Repositories
         {
             if (request is null) return null;
 
-            _context.ParticipationRequests.Update(request);
+            // Меняем только заявку: Update() пометил бы загруженного User как изменённого.
+            _context.Entry(request).State = EntityState.Modified;
             await _context.SaveChangesAsync(ct);
 
             return request;

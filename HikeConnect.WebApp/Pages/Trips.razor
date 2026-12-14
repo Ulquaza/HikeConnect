@@ -32,18 +32,18 @@
 
 @code {
     private bool onlyHighCompatibility;
-    private readonly List<Trip> _trips = [];
+    private readonly List<TripDto> _trips = [];
     private readonly Dictionary<Guid, int> _compatibilityByTripId = new();
     private Guid? ViewerUserId => Auth.UserId == Guid.Empty ? null : Auth.UserId;
 
-    private IEnumerable<Trip> FilteredTrips =>
+    private IEnumerable<TripDto> FilteredTrips =>
         onlyHighCompatibility
             ? _trips.Where(trip => _compatibilityByTripId.TryGetValue(trip.Id, out var percent) && percent > 80)
             : _trips;
 
     protected override async Task OnInitializedAsync()
     {
-        var trips = await Http.GetFromJsonAsync<List<Trip>>(ApiRoutes.Trip.Base) ?? [];
+        var trips = await Http.GetFromJsonAsync<List<TripDto>>(ApiRoutes.Trip.Base) ?? [];
         _trips.Clear();
         _trips.AddRange(trips.OrderBy(trip => trip.StartAt));
 

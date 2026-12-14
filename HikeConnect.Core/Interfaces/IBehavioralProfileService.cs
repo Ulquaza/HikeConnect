@@ -1,5 +1,4 @@
 ﻿using HikeConnect.Core.Dtos;
-using HikeConnect.Core.Entities;
 
 namespace HikeConnect.Core.Interfaces
 {
@@ -13,8 +12,6 @@ namespace HikeConnect.Core.Interfaces
         Task<BehavioralProfileDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
         Task<BehavioralProfileDto?> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<BehavioralProfileDto>> GetAllAsync(CancellationToken cancellationToken = default);
-
-        Task<BehavioralProfileDto?> UpdateAsync(BehavioralProfile profile, Guid userId, CancellationToken cancellationToken = default);
 
         Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
     }

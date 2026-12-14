@@ -86,7 +86,7 @@ namespace HikeConnect.Application.Services
             return MapToDto(profile);
         }
 
-        public async Task<BehavioralProfileDto?> UpdateAsync(BehavioralProfile profile, Guid userId, CancellationToken cancellationToken = default)
+        private async Task<BehavioralProfileDto?> UpdateAsync(BehavioralProfile profile, Guid userId, CancellationToken cancellationToken = default)
         {
             if (profile is null || profile.Id == Guid.Empty || userId == Guid.Empty)
                 return null;

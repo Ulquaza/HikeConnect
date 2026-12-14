@@ -1,6 +1,8 @@
-﻿using HikeConnect.Core.Dtos;
+using HikeConnect.Core.Dtos;
 using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
+using HikeConnect.Core.Results;
+using Microsoft.Extensions.Logging;
 
 namespace HikeConnect.Application.Services
 {
@@ -8,42 +10,22 @@ namespace HikeConnect.Application.Services
     {
         private readonly IParticipationRequestRepository _participationRequestRepository;
         private readonly ITripRepository _tripRepository;
+        private readonly ICompatibilityReportService _compatibilityReportService;
+        private readonly IBehavioralProfileRepository _behavioralProfileRepository;
+        private readonly ILogger<ParticipationRequestService> _logger;
 
         public ParticipationRequestService(
             IParticipationRequestRepository participationRequestRepository,
-            ITripRepository tripRepository)
+            ITripRepository tripRepository,
+            ICompatibilityReportService compatibilityReportService,
+            IBehavioralProfileRepository behavioralProfileRepository,
+            ILogger<ParticipationRequestService> logger)
         {
             _participationRequestRepository = participationRequestRepository;
             _tripRepository = tripRepository;
-        }
-
-        public async Task<ParticipationRequestDto?> ApproveAsync(Guid requestId, Guid organizerId, CancellationToken ct = default)
-        {
-            var request = await _participationRequestRepository.GetByIdAsync(requestId, ct);
-            if (request is null || request.Status != ParticipationRequestStatus.Pending) return null;
-
-            var trip = await _tripRepository.GetByIdAsync(request.TripId, ct);
-            if (trip is null || trip.AuthorId != organizerId) return null;
-
-            request.Status = ParticipationRequestStatus.Approved;
-            var updated = await _participationRequestRepository.UpdateAsync(request, ct);
-            return MapToDto(updated);
-        }
-
-        public async Task<ParticipationRequestDto?> CancelAsync(Guid requestId, Guid userId, CancellationToken ct = default)
-        {
-            var request = await _participationRequestRepository.GetByIdAsync(requestId, ct);
-            if (request is null || request.UserId != userId) return null;
-
-            if (request.Status == ParticipationRequestStatus.Rejected ||
-                request.Status == ParticipationRequestStatus.Canceled)
-            {
-                return MapToDto(request);
-            }
-
-            request.Status = ParticipationRequestStatus.Canceled;
-            var updated = await _participationRequestRepository.UpdateAsync(request, ct);
-            return MapToDto(updated);
+            _compatibilityReportService = compatibilityReportService;
+            _behavioralProfileRepository = behavioralProfileRepository;
+            _logger = logger;
         }
 
         public async Task<ParticipationRequestDto?> CreateAsync(Guid tripId, Guid userId, CancellationToken ct = default)
@@ -53,12 +35,10 @@ namespace HikeConnect.Application.Services
             var trip = await _tripRepository.GetByIdAsync(tripId, ct);
             if (trip is null || trip.AuthorId == userId) return null;
 
-            // Заявки принимаются только когда набор открыт.
-            if (trip.Status != TripStatus.Planned)
-            {
-                return null;
-            }
+            // Заявки принимаются только когда набор открыт (Р7 табл. 1).
+            if (trip.Status != TripStatus.Planned) return null;
 
+            // Повторная подача заявки на тот же поход не допускается (Р2 T3).
             var existingRequest = await _participationRequestRepository.GetByTripAndUserAsync(tripId, userId, ct);
             if (existingRequest is not null) return MapToDto(existingRequest);
 
@@ -71,7 +51,65 @@ namespace HikeConnect.Application.Services
             };
 
             var created = await _participationRequestRepository.AddAsync(request, ct);
-            return MapToDto(created);
+
+            // Р2 F5: при подаче заявки расчёт совместимости выполняется сразу.
+            await TryBuildCompatibilityReportAsync(userId, trip.AuthorId, ct);
+
+            return created is null ? null : MapToDto(created);
+        }
+
+        public async Task<ParticipationRequestDto?> GetByIdAsync(Guid id, Guid callerId, bool isAdmin, CancellationToken ct = default)
+        {
+            if (id == Guid.Empty) return null;
+
+            var request = await _participationRequestRepository.GetByIdAsync(id, ct);
+            if (request is null) return null;
+
+            if (isAdmin || request.UserId == callerId) return MapToDto(request);
+
+            var trip = await _tripRepository.GetByIdAsync(request.TripId, ct);
+            return trip is not null && trip.AuthorId == callerId ? MapToDto(request) : null;
+        }
+
+        public async Task<IReadOnlyList<ParticipationRequestDto>> GetByTripIdAsync(Guid tripId, Guid callerId, CancellationToken ct = default)
+        {
+            if (tripId == Guid.Empty) return [];
+
+            var trip = await _tripRepository.GetByIdAsync(tripId, ct);
+            if (trip is null) return [];
+
+            var requests = await _participationRequestRepository.GetByTripIdAsync(tripId, ct);
+            var isOrganizer = trip.AuthorId == callerId;
+            var result = new List<ParticipationRequestDto>(requests.Count);
+
+            foreach (var request in requests)
+            {
+                // Остальным видны только принятые участники и собственная заявка (Р2 F1, Р3 1.3).
+                if (!isOrganizer && request.Status != ParticipationRequestStatus.Approved && request.UserId != callerId)
+                {
+                    continue;
+                }
+
+                var dto = MapToDto(request);
+
+                // Инициатору нужны процент совместимости и риски по кандидату (L2 шаг 2).
+                if (isOrganizer)
+                {
+                    await FillCompatibilityAsync(dto, callerId, request.UserId, ct);
+                }
+
+                result.Add(dto);
+            }
+
+            return result;
+        }
+
+        public async Task<IReadOnlyList<ParticipationRequestDto>> GetByUserIdAsync(Guid userId, CancellationToken ct = default)
+        {
+            if (userId == Guid.Empty) return [];
+
+            var requests = await _participationRequestRepository.GetByUserIdAsync(userId, ct);
+            return requests.Select(MapToDto).ToList();
         }
 
         public async Task DeleteAsync(Guid requestId, CancellationToken ct = default)
@@ -84,70 +122,119 @@ namespace HikeConnect.Application.Services
             await _participationRequestRepository.DeleteAsync(request, ct);
         }
 
-        public async Task<ParticipationRequestDto?> GetByIdAsync(Guid id, CancellationToken ct = default)
+        public async Task<ServiceResult<ParticipationRequestDto>> ApproveAsync(Guid requestId, Guid organizerId, CancellationToken ct = default)
         {
-            if (id == Guid.Empty) return null;
-
-            var request = await _participationRequestRepository.GetByIdAsync(id, ct);
-            return MapToDto(request);
-        }
-
-        public async Task<IReadOnlyList<ParticipationRequestDto>> GetByTripIdAsync(Guid tripId, CancellationToken ct = default)
-        {
-            if (tripId == Guid.Empty) return [];
-
-            var requests = await _participationRequestRepository.GetByTripIdAsync(tripId, ct);
-            return requests.Select(MapToDto).Where(dto => dto is not null).Cast<ParticipationRequestDto>().ToList();
-        }
-
-        public async Task<IReadOnlyList<ParticipationRequestDto>> GetByUserIdAsync(Guid userId, CancellationToken ct = default)
-        {
-            if (userId == Guid.Empty) return [];
-
-            var requests = await _participationRequestRepository.GetByUserIdAsync(userId, ct);
-            return requests.Select(MapToDto).Where(dto => dto is not null).Cast<ParticipationRequestDto>().ToList();
-        }
-
-        public async Task<ParticipationRequestDto?> RejectAsync(Guid requestId, Guid organizerId, CancellationToken ct = default)
-        {
-            var request = await _participationRequestRepository.GetByIdAsync(requestId, ct);
-            if (request is null) return null;
-
-            if (request.Status != ParticipationRequestStatus.Pending &&
-                request.Status != ParticipationRequestStatus.Approved)
-            {
-                return null;
-            }
+            var request = requestId == Guid.Empty
+                ? null
+                : await _participationRequestRepository.GetByIdAsync(requestId, ct);
+            if (request is null) return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
 
             var trip = await _tripRepository.GetByIdAsync(request.TripId, ct);
-            if (trip is null || trip.AuthorId != organizerId) return null;
+            if (trip is null) return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
+
+            // Approve/Reject доступны только инициатору своих походов (Р2 F1).
+            if (trip.AuthorId != organizerId)
+                return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.Forbidden);
+
+            // Принять можно только ожидающую заявку (Р7 табл. 1).
+            if (request.Status != ParticipationRequestStatus.Pending)
+                return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.Conflict);
+
+            request.Status = ParticipationRequestStatus.Approved;
+            var updated = await _participationRequestRepository.UpdateAsync(request, ct);
+            return ServiceResult<ParticipationRequestDto>.Ok(MapToDto(updated ?? request));
+        }
+
+        public async Task<ServiceResult<ParticipationRequestDto>> RejectAsync(Guid requestId, Guid organizerId, CancellationToken ct = default)
+        {
+            var request = requestId == Guid.Empty
+                ? null
+                : await _participationRequestRepository.GetByIdAsync(requestId, ct);
+            if (request is null) return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
+
+            var trip = await _tripRepository.GetByIdAsync(request.TripId, ct);
+            if (trip is null) return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
+
+            if (trip.AuthorId != organizerId)
+                return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.Forbidden);
+
+            // Отклонить можно ожидающую или уже принятую заявку — во втором случае участник исключается из группы (Р7 табл. 1).
+            if (request.Status is not (ParticipationRequestStatus.Pending or ParticipationRequestStatus.Approved))
+                return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.Conflict);
 
             request.Status = ParticipationRequestStatus.Rejected;
             var updated = await _participationRequestRepository.UpdateAsync(request, ct);
-            return MapToDto(updated);
+            return ServiceResult<ParticipationRequestDto>.Ok(MapToDto(updated ?? request));
         }
 
-        public async Task<ParticipationRequestDto?> UpdateAsync(Guid requestId, CancellationToken ct = default)
+        public async Task<ServiceResult<ParticipationRequestDto>> CancelAsync(Guid requestId, Guid userId, CancellationToken ct = default)
         {
-            var request = await _participationRequestRepository.GetByIdAsync(requestId, ct);
-            if (request is null) return null;
+            var request = requestId == Guid.Empty
+                ? null
+                : await _participationRequestRepository.GetByIdAsync(requestId, ct);
+            if (request is null) return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
 
-            if (request.AppliedAt == default)
-            {
-                request.AppliedAt = DateTime.UtcNow;
-            }
+            // Отменить можно только собственную заявку (Р2 F1).
+            if (request.UserId != userId)
+                return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.Forbidden);
 
+            // Отмена доступна только до одобрения (Р7 2.2, Р7 2.3, Р2 T4).
+            if (request.Status == ParticipationRequestStatus.Approved)
+                return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.Conflict);
+
+            // Уже отменённая или отклонённая заявка не меняется.
+            if (request.Status != ParticipationRequestStatus.Pending)
+                return ServiceResult<ParticipationRequestDto>.Ok(MapToDto(request));
+
+            request.Status = ParticipationRequestStatus.Canceled;
             var updated = await _participationRequestRepository.UpdateAsync(request, ct);
-            return MapToDto(updated);
+            return ServiceResult<ParticipationRequestDto>.Ok(MapToDto(updated ?? request));
         }
 
-        private static ParticipationRequestDto? MapToDto(ParticipationRequest? request)
+        private async Task FillCompatibilityAsync(ParticipationRequestDto dto, Guid organizerId, Guid candidateId, CancellationToken ct)
         {
-            if (request is null)
-            {
-                return null;
-            }
+            var candidateProfile = await _behavioralProfileRepository.GetByUserIdAsync(candidateId, ct);
+            dto.HasBehavioralProfile = candidateProfile is not null;
 
+            if (candidateProfile is null) return;
+
+            var report = await _compatibilityReportService.GetByUsersIdAsync(organizerId, candidateId, ct)
+                         ?? await _compatibilityReportService.CreateAsync(organizerId, candidateId, ct);
+            if (report is null) return;
+
+            dto.CompatibilityPercentage = report.CompatibilityPercentage;
+            dto.RiskPoints = report.RiskPoints?.ToList();
+            dto.MatchPoints = report.MatchPoints?.ToList();
+        }
+
+        private async Task TryBuildCompatibilityReportAsync(Guid candidateId, Guid organizerId, CancellationToken ct)
+        {
+            try
+            {
+                var report = await _compatibilityReportService.GetByUsersIdAsync(candidateId, organizerId, ct)
+                             ?? await _compatibilityReportService.CreateAsync(candidateId, organizerId, ct);
+
+                if (report is null)
+                {
+                    _logger.LogInformation(
+                        "Compatibility report skipped for participation request: candidate {CandidateId} or organizer {OrganizerId} has no behavioral profile.",
+                        candidateId,
+                        organizerId);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Отчёт не должен мешать подаче заявки.
+                _logger.LogError(ex, "Compatibility report failed for participation request (candidate {CandidateId}, organizer {OrganizerId}).", candidateId, organizerId);
+            }
+        }
+
+        private static ParticipationRequestDto MapToDto(ParticipationRequest request)
+        {
             return new ParticipationRequestDto
             {
                 Id = request.Id,

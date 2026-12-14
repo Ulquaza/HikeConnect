@@ -1,5 +1,6 @@
-﻿using HikeConnect.Core.Dtos;
+using HikeConnect.Core.Dtos;
 using HikeConnect.Core.Entities;
+using HikeConnect.Core.Results;
 
 namespace HikeConnect.Core.Interfaces
 {
@@ -10,10 +11,16 @@ namespace HikeConnect.Core.Interfaces
         Task<IReadOnlyList<Trip>> GetByUserIdAsync(Guid userId, CancellationToken ct = default);
 
         Task<Trip?> CreateAsync(CreateTripRequest trip, Guid userId, CancellationToken ct = default);
-        Task<Trip?> UpdateAsync(Trip trip, Guid userId, CancellationToken ct = default);
-        Task DeleteAsync(Guid id, Guid userId, CancellationToken ct = default);
 
-        Task<Trip?> PublishAsync(Guid tripId, Guid userId, CancellationToken ct = default);
-        Task<Trip?> UnpublishAsync(Guid tripId, Guid userId, CancellationToken ct = default);
+        /// <summary>Правка похода до даты начала (Р7 3.2: update(request) доступен только до startAt).</summary>
+        Task<ServiceResult<Trip>> UpdateAsync(Guid tripId, UpdateTripRequest request, Guid userId, CancellationToken ct = default);
+
+        Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
+
+        /// <summary>Открытие набора: Ongoing → Planned, только до startAt (Р7 табл. 2).</summary>
+        Task<ServiceResult<Trip>> PublishAsync(Guid tripId, Guid userId, CancellationToken ct = default);
+
+        /// <summary>Закрытие набора: Planned → Ongoing, только до startAt (Р7 табл. 2).</summary>
+        Task<ServiceResult<Trip>> UnpublishAsync(Guid tripId, Guid userId, CancellationToken ct = default);
     }
 }
