@@ -1,6 +1,7 @@
 :root {
     --main-accent-color: #ff6b00;
     --main-accent-faded-color: #e65c00;
+    color-scheme: dark;
 }
 
 .valid.modified:not([type=checkbox]) {
@@ -1509,4 +1510,397 @@ a:visited {
 
 .ml-30 {
     margin-left: 30px !important;
+}
+
+/* ---------- Hints ---------- */
+
+.block-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.block-head h2 {
+    margin: 0;
+}
+
+.filter-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.hint {
+    position: relative;
+    display: inline-flex;
+}
+
+.hint-toggle {
+    list-style: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1px solid #726864;
+    color: #b9b9b9;
+    font-size: 13px;
+    line-height: 18px;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+    flex-shrink: 0;
+}
+
+.hint-toggle::-webkit-details-marker {
+    display: none;
+}
+
+.hint[open] .hint-toggle {
+    border-color: var(--main-accent-color);
+    color: var(--main-accent-color);
+}
+
+.hint-body {
+    position: absolute;
+    z-index: 30;
+    top: 28px;
+    left: 0;
+    width: 280px;
+    max-width: calc(100vw - 48px);
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #3b3330;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    color: #d7d7d7;
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: left;
+}
+
+.hint-link {
+    display: inline-block;
+    margin-top: 8px;
+    color: var(--main-accent-color);
+}
+
+/* ---------- Survey progress ---------- */
+
+.survey-progress {
+    margin-bottom: 18px;
+}
+
+.survey-progress-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.survey-progress-track {
+    height: 6px;
+    border-radius: 3px;
+    background: #3b3330;
+    overflow: hidden;
+}
+
+.survey-progress-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--main-accent-color);
+    transition: width 0.2s ease;
+}
+
+/* ---------- Qualities chart ---------- */
+
+.qualities-chart {
+    display: grid;
+    gap: 12px;
+    margin: 4px 0 20px;
+    text-align: left;
+}
+
+.quality-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+    font-size: 14px;
+}
+
+.quality-head span:last-child {
+    color: #b9b9b9;
+    text-align: right;
+}
+
+.quality-track {
+    height: 8px;
+    border-radius: 4px;
+    background: #3b3330;
+    overflow: hidden;
+}
+
+.quality-fill {
+    height: 100%;
+    border-radius: 4px;
+    background: linear-gradient(90deg, var(--main-accent-faded-color), var(--main-accent-color));
+}
+
+.quality-caption {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: #8e8581;
+}
+
+/* ---------- Help page ---------- */
+
+.help-page {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 24px 16px 56px;
+}
+
+.help-header {
+    margin-bottom: 20px;
+}
+
+.help-subtitle {
+    margin-bottom: 16px;
+    color: #b9b9b9;
+}
+
+.help-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.help-search-input {
+    flex: 1;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid #554e4b;
+    background: #292523;
+    color: #ffffff;
+    font: inherit;
+}
+
+.help-search-input:focus {
+    outline: none;
+    border-color: var(--main-accent-color);
+}
+
+.help-search-reset {
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px solid #554e4b;
+    background: none;
+    color: #d7d7d7;
+    font: inherit;
+    cursor: pointer;
+}
+
+.help-search-reset:hover {
+    border-color: var(--main-accent-color);
+}
+
+.help-search-status {
+    margin: 8px 0 0;
+    font-size: 14px;
+    color: #8e8581;
+}
+
+.help-empty {
+    color: #b9b9b9;
+}
+
+.help-section {
+    max-width: none;
+    margin-bottom: 16px;
+    padding: 24px 26px;
+    text-align: left;
+}
+
+.help-section h2 {
+    margin-top: 0;
+    margin-bottom: 12px;
+    font-size: 22px;
+}
+
+.help-section p {
+    margin: 0 0 10px;
+    line-height: 1.5;
+    color: #d7d7d7;
+}
+
+.help-section p:last-child {
+    margin-bottom: 0;
+}
+
+.faq-item {
+    padding: 12px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.faq-item:first-of-type {
+    padding-top: 0;
+    border-top: none;
+}
+
+.faq-item summary {
+    cursor: pointer;
+    color: #ffffff;
+}
+
+.faq-item p {
+    margin: 8px 0 0;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1200px) {
+    .header-container {
+        margin-left: 4rem;
+        margin-right: 4rem;
+    }
+
+    .trips-page,
+    .trips-section {
+        padding-left: 4rem;
+        padding-right: 4rem;
+    }
+}
+
+@media (max-width: 900px) {
+    .header-container {
+        margin-left: 2rem;
+        margin-right: 2rem;
+    }
+
+    .trips-page,
+    .trips-section {
+        padding-left: 2rem;
+        padding-right: 2rem;
+    }
+
+    .trips-layout {
+        grid-template-columns: 1fr;
+        gap: 24px;
+    }
+
+    .trips-filters {
+        position: static;
+    }
+
+    .about-content,
+    .contacts-content {
+        flex-direction: column;
+        text-align: center;
+    }
+
+    .about-text {
+        text-align: center;
+    }
+
+    .how-section {
+        padding: 48px 0;
+    }
+
+    .how-steps {
+        flex-direction: column;
+        gap: 32px;
+    }
+
+    .style-cards {
+        flex-wrap: wrap;
+        gap: 20px;
+    }
+}
+
+@media (max-width: 768px) {
+    .header {
+        position: static;
+    }
+
+    .content {
+        padding-top: 0;
+    }
+
+    .header-container {
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .nav {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px 14px;
+    }
+
+    .nav a {
+        margin-left: 0;
+    }
+
+    .container {
+        height: auto;
+        min-height: 0;
+        padding: 24px 16px;
+        align-items: flex-start;
+    }
+
+    .trips-page,
+    .trips-section {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .trips-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+    }
+
+    .hero-title {
+        font-size: 32px;
+    }
+
+    .hero-subtitle {
+        font-size: 16px;
+    }
+
+    .hero {
+        padding: 24px 0;
+    }
+
+    .cta-section {
+        padding: 48px 16px;
+    }
+
+    .help-section {
+        padding: 20px 18px;
+    }
+}
+
+@media (max-width: 480px) {
+    .trips-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .trips-page,
+    .trips-section {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+
+    .card {
+        padding: 24px 18px;
+    }
+
+    .help-search {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .hint-body {
+        width: 220px;
+    }
 }

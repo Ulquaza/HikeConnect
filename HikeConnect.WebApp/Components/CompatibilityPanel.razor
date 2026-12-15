@@ -20,7 +20,13 @@ else
     </section>
 
     <section class="card view-trip-risks">
-        <h2>Анализ рисков</h2>
+        <div class="block-head">
+            <h2>Возможные риски</h2>
+            <Hint HelpAnchor="compatibility">
+                Процент показывает, насколько совпадают профили пары по темпу, риску, дисциплине и поведению в конфликте.
+                Ниже — параметры совпадения и расхождения.
+            </Hint>
+        </div>
 
         @if (_riskScales.Count == 0)
         {

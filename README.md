@@ -174,7 +174,20 @@ HikeConnect предлагает:
 3. Укажите корректные значения для:
    - подключения к БД (`POSTGRES_*`, `ConnectionStrings__DefaultConnection`);
    - JWT-настроек (`JwtSettings__SecretKey` и связанные параметры);
-   - CORS-доменов (`Cors__AllowedOrigins__*`).
+   - CORS-доменов (`Cors__AllowedOrigins__*`);
+   - Twenty CRM (`Crm__Twenty__Enabled`, `Crm__Twenty__BaseUrl`, `Crm__Twenty__ApiKey`) — необязательно.
+
+### Twenty CRM
+
+Синхронизация поведенческих профилей с Twenty выполняется по REST при сохранении профиля. Переменные `Crm__Twenty__*` перечислены в `.env.example`; если `Crm__Twenty__ApiKey` пуст, синхронизация отключается (`IsConfigured = false`), остальной сервис работает штатно. Адрес `BaseUrl` должен быть доступен из контейнера `api` — по умолчанию `http://server:3000` в сети `hike_net`.
+
+## 📘 Руководство пользователя
+
+Пользовательская документация встроена в приложение — страница «Справка» (`/help`): назначение сервиса, регистрация и вход, профиль и поведенческий опрос, поиск и создание похода, заявки, совместимость и частые вопросы. Справка доступна без авторизации, поиск по ключевым словам работает на клиенте.
+
+## 📜 Лицензия
+
+Проект распространяется по лицензии MIT — см. файл [LICENSE](LICENSE).
 
 
 
@@ -187,22 +200,63 @@ docker compose up --build
 ```
 
 После старта:
+
 - WebApp: `http://localhost:9011`
-- API: внутри docker-сети `hike_net` (доступен WebApp-контейнеру)
+- API: внутри docker-сети `hike_net` (наружу не публикуется)
+
+Этот же вариант подходит и для локальной машины: WebApp обращается к API по относительному пути `api/`, а nginx из контейнера проксирует `/api/` в контейнер `api`. Поэтому всё работает на одном origin, CORS для этого сценария не нужен.
+
+Нужен только файл `.env` (см. раздел «Конфигурация»). База создаётся автоматически при первом старте API: применяются миграции и создаются роли. Данные лежат в томе `pgdata`; чтобы начать с чистой базы — `docker compose down -v`.
+
+Если Twenty CRM локально не нужен, поставьте в `.env` `Crm__Twenty__Enabled=false`, иначе API будет писать в лог предупреждения о недоступности CRM.
+
+Для отладки без Docker (например, с точками останова в API) используйте вариант 2.
 
 
 ### Вариант 2: локальный запуск без Docker
 
-1. Поднимите PostgreSQL и создай БД.  
-2. Настройте строку подключения и JWT-параметры в конфигурации API.  
-3. Запустите API:
+Нужен локальный PostgreSQL 18 с базой `hikeconnect` и пользователем `ulquaza`; пароль и остальные параметры — в `HikeConnect.Api/appsettings.Development.json`. Если PostgreSQL не установлен, проще поднять контейнер с проброшенным портом:
 
 ```bash
-dotnet run --project HikeConnect.Api
+docker run -d --name hikeconnect-db `
+  -e POSTGRES_DB=hikeconnect `
+  -e POSTGRES_USER=ulquaza `
+  -e POSTGRES_PASSWORD=blondesarethebest `
+  -p 5432:5432 `
+  -v hikeconnect-pgdata:/var/lib/postgresql `
+  postgres:18
 ```
 
-4. Запустите WebApp:
+1. Доверьте dev-сертификат HTTPS — без этого браузер заблокирует запросы к API:
 
 ```bash
-dotnet run --project HikeConnect.WebApp
+dotnet dev-certs https --trust
+```
+
+2. Запустите API в профиле **https** (порт 7136 — именно его ждёт WebApp):
+
+```bash
+dotnet run --project HikeConnect.Api --launch-profile https
+```
+
+При старте API применяет миграции и создаёт роли `Пользователь` и `Admin`, поэтому отдельно накатывать миграции не нужно.
+
+3. Запустите WebApp в профиле **https** (порт 7029):
+
+```bash
+dotnet run --project HikeConnect.WebApp --launch-profile https
+```
+
+4. Откройте `https://localhost:7029`.
+
+Примечания:
+
+- WebApp обращается к API по адресу из `HikeConnect.WebApp/wwwroot/appsettings.Development.json` (`https://localhost:7136/api/`). Если меняете порт API, поправьте и этот файл, и `Cors:AllowedOrigins` в `HikeConnect.Api/appsettings.Development.json`.
+- Профиль `http` не подойдёт: refresh-кука ставится с `SameSite=None; Secure`, а WebApp настроен на HTTPS-адрес API.
+- Чтобы войти администратором, зарегистрируйтесь и выдайте роль вручную:
+
+```sql
+INSERT INTO "UserRoles" ("UserId", "RoleId")
+SELECT u."Id", r."Id" FROM "Users" u CROSS JOIN "Roles" r
+WHERE u."NormalizedUserName" = 'ВАШ_ЛОГИН' AND r."NormalizedName" = 'ADMIN';
 ```
