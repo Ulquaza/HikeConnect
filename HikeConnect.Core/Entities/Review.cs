@@ -1,11 +1,5 @@
 namespace HikeConnect.Core.Entities
 {
-    public enum ReviewEmotion
-    {
-        Like = 1,
-        Dislike = 2
-    }
-
     /// <summary>Отзыв участника завершённого похода об инициаторе (Р5 Review, Р2 F6).</summary>
     public class Review
     {

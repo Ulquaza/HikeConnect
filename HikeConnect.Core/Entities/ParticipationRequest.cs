@@ -1,13 +1,5 @@
 namespace HikeConnect.Core.Entities
 {
-    public enum ParticipationRequestStatus
-    {
-        Pending,    // в ожидании
-        Approved,   // принят
-        Rejected,   // отклонён
-        Canceled    // отменён
-    }
-
     public class ParticipationRequest
     {
         public Guid Id { get; set; }

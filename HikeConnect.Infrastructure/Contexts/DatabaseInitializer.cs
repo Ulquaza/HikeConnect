@@ -25,9 +25,7 @@ namespace HikeConnect.Infrastructure.Contexts
             foreach (var roleName in DefaultRoles)
             {
                 if (await roleManager.RoleExistsAsync(roleName).ConfigureAwait(false))
-                {
                     continue;
-                }
 
                 await roleManager.CreateAsync(new IdentityRole<Guid>(roleName)).ConfigureAwait(false);
             }

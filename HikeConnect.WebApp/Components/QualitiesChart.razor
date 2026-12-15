@@ -30,9 +30,7 @@
         _rows.Clear();
 
         if (Profile is null)
-        {
             return;
-        }
 
         _rows.Add(new QualityRow("Отношение к риску", ToPercent(Profile.RiskTolerance), $"{Clamp(Profile.RiskTolerance)}%"));
         _rows.Add(new QualityRow("Уровень дисциплины", ToPercent(Profile.DisciplineLevel), $"{Clamp(Profile.DisciplineLevel)}%"));

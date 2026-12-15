@@ -1,12 +1,5 @@
 namespace HikeConnect.Core.Entities
 {
-    public enum TripStatus
-    {
-        Planned,     // набор
-        Ongoing,     // в процессе
-        Completed    // завершён
-    }
-
     public class Trip
     {
         public Guid Id { get; set; }

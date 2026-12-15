@@ -87,14 +87,10 @@ namespace HikeConnect.Application.Services
             ArgumentNullException.ThrowIfNull(request);
 
             if (request.UserId == Guid.Empty)
-            {
                 throw new ArgumentException("UserId is required.", nameof(request));
-            }
 
             if (request.Answers is null || request.Answers.Count == 0)
-            {
                 throw new ArgumentException("At least one answer is required.", nameof(request));
-            }
 
             var pacingScore = CreateCounter(PacingLabels.Keys);
             var conflictScore = CreateCounter(ConflictLabels.Keys);
@@ -105,24 +101,16 @@ namespace HikeConnect.Application.Services
             foreach (var answer in request.Answers)
             {
                 if (answer is null || string.IsNullOrWhiteSpace(answer.OptionCode))
-                {
                     continue;
-                }
 
                 if (!ContributionByOption.TryGetValue(answer.OptionCode, out var contribution))
-                {
                     throw new ArgumentException($"Unknown answer option: '{answer.OptionCode}'.", nameof(request));
-                }
 
                 if (!string.IsNullOrWhiteSpace(contribution.PacingKey))
-                {
                     pacingScore[contribution.PacingKey] += 1;
-                }
 
                 if (!string.IsNullOrWhiteSpace(contribution.ConflictKey))
-                {
                     conflictScore[contribution.ConflictKey] += 1;
-                }
 
                 riskTolerance += contribution.RiskDelta;
                 disciplineLevel += contribution.DisciplineDelta;
@@ -149,14 +137,10 @@ namespace HikeConnect.Application.Services
             ArgumentNullException.ThrowIfNull(targetProfile);
 
             if (authorProfile.UserId == Guid.Empty)
-            {
                 throw new ArgumentException("Author profile must contain UserId.", nameof(authorProfile));
-            }
 
             if (targetProfile.UserId == Guid.Empty)
-            {
                 throw new ArgumentException("Target profile must contain UserId.", nameof(targetProfile));
-            }
 
             var riskPoints = new List<CompatibilityPoint>();
             var matchPoints = new List<CompatibilityPoint>();
@@ -222,9 +206,7 @@ namespace HikeConnect.Application.Services
         private static string PickWinner(IReadOnlyDictionary<string, int> score, IReadOnlyList<string> priority, string fallback)
         {
             if (score.Count == 0)
-            {
                 return fallback;
-            }
 
             var maxValue = score.Values.Max();
             var winners = score
@@ -235,9 +217,7 @@ namespace HikeConnect.Application.Services
             foreach (var option in priority)
             {
                 if (winners.Contains(option))
-                {
                     return option;
-                }
             }
 
             return fallback;
@@ -248,17 +228,7 @@ namespace HikeConnect.Application.Services
             return Math.Clamp(value, 0, 100);
         }
 
-        private static int ScoreCategorical(
-            string? authorValue,
-            string? targetValue,
-            int maxWeight,
-            string matchCode,
-            string matchMessage,
-            string mismatchCode,
-            string mismatchMessage,
-            string metricLabel,
-            ICollection<CompatibilityPoint> matchPoints,
-            ICollection<CompatibilityPoint> riskPoints)
+        private static int ScoreCategorical(string? authorValue, string? targetValue, int maxWeight, string matchCode, string matchMessage, string mismatchCode, string mismatchMessage, string metricLabel, ICollection<CompatibilityPoint> matchPoints, ICollection<CompatibilityPoint> riskPoints)
         {
             if (!string.IsNullOrWhiteSpace(authorValue) &&
                 !string.IsNullOrWhiteSpace(targetValue) &&
@@ -291,12 +261,7 @@ namespace HikeConnect.Application.Services
         /// 0 шагов — совпадение, 1 шаг — риск с половинным весом, 2 шага — сильное расхождение.
         /// Неизвестные значения сравниваются как категории, чтобы не терять результат.
         /// </summary>
-        private static double ScorePacing(
-            string? authorValue,
-            string? targetValue,
-            int maxWeight,
-            ICollection<CompatibilityPoint> matchPoints,
-            ICollection<CompatibilityPoint> riskPoints)
+        private static double ScorePacing(string? authorValue, string? targetValue, int maxWeight, ICollection<CompatibilityPoint> matchPoints, ICollection<CompatibilityPoint> riskPoints)
         {
             if (!TryGetPacingLevel(authorValue, out var authorLevel) ||
                 !TryGetPacingLevel(targetValue, out var targetLevel))
@@ -351,14 +316,7 @@ namespace HikeConnect.Application.Services
                 && PacingLevels.TryGetValue(value.Trim(), out level);
         }
 
-        private static double ScoreNumeric(
-            int authorValue,
-            int targetValue,
-            int maxWeight,
-            string metricCode,
-            string metricLabel,
-            ICollection<CompatibilityPoint> matchPoints,
-            ICollection<CompatibilityPoint> riskPoints)
+        private static double ScoreNumeric(int authorValue, int targetValue, int maxWeight, string metricCode, string metricLabel, ICollection<CompatibilityPoint> matchPoints, ICollection<CompatibilityPoint> riskPoints)
         {
             var difference = Math.Abs(authorValue - targetValue);
             var normalizedDifference = Math.Min(difference, 100) / 100d;
@@ -413,9 +371,7 @@ namespace HikeConnect.Application.Services
         private static string CapitalizeMetricLabel(string metricLabel)
         {
             if (string.IsNullOrWhiteSpace(metricLabel))
-            {
                 return metricLabel;
-            }
 
             var culture = CultureInfo.GetCultureInfo("ru-RU");
             return char.ToUpper(metricLabel[0], culture) + metricLabel.Substring(1);
@@ -425,10 +381,7 @@ namespace HikeConnect.Application.Services
         /// Сводный вывод по паре (Р2 F5: summary_text, Р1 4.4: «сгенерировать сводный вывод»).
         /// Собирается из топ-совпадений и топ-расхождений, чтобы текст всегда был непустым.
         /// </summary>
-        private static string GenerateSummaryText(
-            int compatibilityPercentage,
-            IReadOnlyCollection<CompatibilityPoint> matchPoints,
-            IReadOnlyCollection<CompatibilityPoint> riskPoints)
+        private static string GenerateSummaryText(int compatibilityPercentage, IReadOnlyCollection<CompatibilityPoint> matchPoints, IReadOnlyCollection<CompatibilityPoint> riskPoints)
         {
             var percentage = ClampToPercent(compatibilityPercentage);
             var matched = DescribePoints(matchPoints);
@@ -438,18 +391,12 @@ namespace HikeConnect.Application.Services
             builder.Append("Совместимость ").Append(percentage).Append("%.");
 
             if (matched.Count > 0)
-            {
                 builder.Append(" Совпадает: ").Append(string.Join(", ", matched)).Append('.');
-            }
 
             if (risks.Count > 0)
-            {
                 builder.Append(" Расхождения: ").Append(string.Join(", ", risks)).Append('.');
-            }
             else
-            {
                 builder.Append(" Существенных расхождений не выявлено.");
-            }
 
             builder.Append(percentage switch
             {
@@ -486,17 +433,11 @@ namespace HikeConnect.Application.Services
         private static string LowercaseFirst(string value)
         {
             if (string.IsNullOrWhiteSpace(value))
-            {
                 return value;
-            }
 
             return char.ToLower(value[0], CultureInfo.GetCultureInfo("ru-RU")) + value[1..];
         }
 
-        private sealed record SurveyContribution(
-            string? PacingKey,
-            string? ConflictKey,
-            int RiskDelta,
-            int DisciplineDelta);
+        private sealed record SurveyContribution(string? PacingKey, string? ConflictKey, int RiskDelta, int DisciplineDelta);
     }
 }
