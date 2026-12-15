@@ -22,9 +22,7 @@ namespace HikeConnect.Api.Controllers
         public async Task<IActionResult> Create([FromBody] BehavioralSurveySubmissionRequest request, CancellationToken cancellationToken)
         {
             if (!User.TryGetUserId(out var authorId))
-            {
                 return Unauthorized();
-            }
 
             var profile = await _behavioralProfileService.CreateAsync(request, authorId, cancellationToken);
             return profile is null
@@ -32,19 +30,15 @@ namespace HikeConnect.Api.Controllers
                 : Ok(profile);
         }
 
-        /// <summary>Повторное прохождение опроса: обновление агрегированного профиля без смены Id.</summary>
-        [HttpPut("survey")]
-        public async Task<IActionResult> UpdateFromSurvey([FromBody] BehavioralSurveySubmissionRequest request, CancellationToken cancellationToken)
+        /// <summary>История прохождений опроса текущего пользователя (Р1 4.2, Р5: история сохраняется).</summary>
+        [HttpGet("me/history")]
+        public async Task<IActionResult> GetMyHistory(CancellationToken cancellationToken)
         {
             if (!User.TryGetUserId(out var authorId))
-            {
                 return Unauthorized();
-            }
 
-            var profile = await _behavioralProfileService.UpdateFromSurveyAsync(request, authorId, cancellationToken);
-            return profile is null
-                ? NotFound()
-                : Ok(profile);
+            var history = await _behavioralProfileService.GetHistoryAsync(authorId, cancellationToken);
+            return Ok(history);
         }
 
         [Authorize(Roles = "Admin")]
@@ -60,9 +54,7 @@ namespace HikeConnect.Api.Controllers
         public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
         {
             if (!User.TryGetUserId(out var authorId))
-            {
                 return Unauthorized();
-            }
 
             var profile = await _behavioralProfileService.GetByUserIdAsync(authorId, cancellationToken);
             return profile is null

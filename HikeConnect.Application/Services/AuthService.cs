@@ -1,4 +1,4 @@
-﻿using HikeConnect.Core.Dtos;
+using HikeConnect.Core.Dtos;
 using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
 using Microsoft.AspNetCore.Identity;
@@ -28,20 +28,36 @@ namespace HikeConnect.Application.Services
             return await _userManager.Users.FirstOrDefaultAsync(e => e.UserName == userName);
         }
 
-        public async Task<User?> UpdateBioAsync(Guid userId, string? bio)
+        public async Task<User?> UpdateProfileAsync(Guid userId, UpdateUserProfileRequest request)
         {
-            if (userId == Guid.Empty)
-            {
+            if (userId == Guid.Empty || request is null)
                 return null;
+
+            var fullName = request.FullName?.Trim();
+            if (string.IsNullOrWhiteSpace(fullName) || fullName.Length > 128)
+                return null;
+
+            var bio = string.IsNullOrWhiteSpace(request.Bio) ? null : request.Bio.Trim();
+            if (bio is { Length: > 2048 })
+                return null;
+
+            var avatarUrl = string.IsNullOrWhiteSpace(request.AvatarUrl) ? null : request.AvatarUrl.Trim();
+            if (avatarUrl is not null)
+            {
+                if (avatarUrl.Length > 512 ||
+                    !Uri.TryCreate(avatarUrl, UriKind.Absolute, out var avatarUri) ||
+                    (avatarUri.Scheme != Uri.UriSchemeHttp && avatarUri.Scheme != Uri.UriSchemeHttps))
+                    return null;
             }
 
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.Id == userId);
             if (user is null)
-            {
                 return null;
-            }
 
-            user.Bio = string.IsNullOrWhiteSpace(bio) ? null : bio.Trim();
+            user.FullName = fullName;
+            user.Bio = bio;
+            user.AvatarUrl = avatarUrl;
+
             var updateResult = await _userManager.UpdateAsync(user);
             return updateResult.Succeeded ? user : null;
         }
@@ -78,10 +94,12 @@ namespace HikeConnect.Application.Services
 
         public async Task LogoutAsync(string? refreshToken)
         {
-            if (string.IsNullOrWhiteSpace(refreshToken)) return;
+            if (string.IsNullOrWhiteSpace(refreshToken))
+                return;
 
             var user = await _userManager.Users.FirstOrDefaultAsync(u => u.RefreshToken == refreshToken);
-            if (user is null) return;
+            if (user is null)
+                return;
 
             user.RefreshToken = null;
             user.RefreshTokenExpiresAt = null;

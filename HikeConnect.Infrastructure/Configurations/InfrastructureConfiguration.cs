@@ -1,4 +1,4 @@
-﻿using HikeConnect.Core.Entities;
+using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
 using HikeConnect.Core.Settings;
 using HikeConnect.Infrastructure.Contexts;
@@ -23,6 +23,9 @@ namespace HikeConnect.Infrastructure.Configurations
             services.AddScoped<IBehavioralProfileRepository, BehavioralProfileRepository>();
             services.AddScoped<ICompatibilityReportRepository, CompatibilityReportRepository>();
             services.AddScoped<IParticipationRequestRepository, ParticipationRequestRepository>();
+            services.AddScoped<IReviewRepository, ReviewRepository>();
+            services.AddScoped<INotificationRepository, NotificationRepository>();
+            services.AddScoped<IMessageRepository, MessageRepository>();
             services.AddScoped<ITripRepository, TripRepository>();
 
             services.Configure<CrmTwentySettings>(configuration.GetSection(CrmTwentySettings.SectionName));
@@ -32,9 +35,7 @@ namespace HikeConnect.Infrastructure.Configurations
                     var settings = sp.GetRequiredService<IOptions<CrmTwentySettings>>().Value;
                     if (!string.IsNullOrWhiteSpace(settings.BaseUrl)
                         && Uri.TryCreate(settings.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute, out var baseUri))
-                    {
                         client.BaseAddress = baseUri;
-                    }
 
                     if (!string.IsNullOrWhiteSpace(settings.ApiKey))
                         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey);

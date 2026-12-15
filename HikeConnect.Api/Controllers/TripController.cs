@@ -36,14 +36,20 @@ namespace HikeConnect.Api.Controllers
                 : Ok(TripDto.From(trip));
         }
 
+        /// <summary>История завершённых походов пользователя с оценкой организатора (Р1 3.2, Р2 U4).</summary>
+        [Authorize]
+        [HttpGet("history/{userId:guid}")]
+        public async Task<IActionResult> GetHistory(Guid userId, CancellationToken ct)
+        {
+            var history = await _tripService.GetHistoryAsync(userId, ct);
+            return Ok(history);
+        }
+
         [Authorize]
         [HttpPost]
-        public async Task<IActionResult> Create([FromBody] CreateTripRequest request, CancellationToken ct)
-        {
+        public async Task<IActionResult> Create([FromBody] CreateTripRequest request, CancellationToken ct)        {
             if (!User.TryGetUserId(out var authorId))
-            {
                 return Unauthorized();
-            }
 
             var createdTrip = await _tripService.CreateAsync(request, authorId, ct);
             return createdTrip is null
@@ -57,9 +63,7 @@ namespace HikeConnect.Api.Controllers
         public async Task<IActionResult> Update(Guid id, [FromBody] UpdateTripRequest request, CancellationToken ct)
         {
             if (!User.TryGetUserId(out var authorId))
-            {
                 return Unauthorized();
-            }
 
             var result = await _tripService.UpdateAsync(id, request, authorId, ct);
             return ToActionResult(result);
@@ -80,9 +84,7 @@ namespace HikeConnect.Api.Controllers
         public async Task<IActionResult> Publish(Guid id, CancellationToken ct)
         {
             if (!User.TryGetUserId(out var authorId))
-            {
                 return Unauthorized();
-            }
 
             var result = await _tripService.PublishAsync(id, authorId, ct);
             return ToActionResult(result);
@@ -93,9 +95,7 @@ namespace HikeConnect.Api.Controllers
         public async Task<IActionResult> Unpublish(Guid id, CancellationToken ct)
         {
             if (!User.TryGetUserId(out var authorId))
-            {
                 return Unauthorized();
-            }
 
             var result = await _tripService.UnpublishAsync(id, authorId, ct);
             return ToActionResult(result);
@@ -115,6 +115,7 @@ namespace HikeConnect.Api.Controllers
                 ServiceError.NotFound => NotFound(),
                 ServiceError.Forbidden => Forbid(),
                 ServiceError.Conflict => Conflict(),
+                ServiceError.BadRequest => BadRequest(),
                 _ => BadRequest()
             };
         }

@@ -6,7 +6,8 @@ namespace HikeConnect.Core.Results
         None = 0,
         NotFound = 1,
         Forbidden = 2,
-        Conflict = 3
+        Conflict = 3,
+        BadRequest = 4
     }
 
     /// <summary>Результат операции: либо значение, либо причина отказа.</summary>

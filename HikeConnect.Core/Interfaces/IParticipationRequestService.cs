@@ -5,7 +5,7 @@ namespace HikeConnect.Core.Interfaces
 {
     public interface IParticipationRequestService
     {
-        Task<ParticipationRequestDto?> CreateAsync(Guid tripId, Guid userId, CancellationToken ct = default);
+        Task<ParticipationRequestDto?> CreateAsync(Guid tripId, Guid userId, string? applicantComment = null, CancellationToken ct = default);
 
         Task<ParticipationRequestDto?> GetByIdAsync(Guid id, Guid callerId, bool isAdmin, CancellationToken ct = default);
 

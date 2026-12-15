@@ -1,4 +1,4 @@
-﻿namespace HikeConnect.Core.Entities
+namespace HikeConnect.Core.Entities
 {
     public enum TripStatus
     {
@@ -15,7 +15,14 @@
         public string Description { get; set; }
         public TripStatus Status { get; set; }
         public DateTime StartAt { get; set; }
+        public DateTime EndAt { get; set; }
         public DateTime CreatedAt { get; set; }
+
+        /// <summary>Требуемый темп: pace_comfort | pace_balanced | pace_sport; null — без требования.</summary>
+        public string? RequiredPace { get; set; }
+
+        /// <summary>Требования к стилю участника (jsonb).</summary>
+        public TripFilters? Filters { get; set; }
 
         public virtual User? Author { get; set; }
 

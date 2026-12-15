@@ -1,6 +1,8 @@
-﻿@page "/user/{username}"
+@page "/user/{username}"
 
 @attribute [Authorize]
+
+@using System.Globalization
 
 @inject JwtAuthStateProvider Auth
 @inject HttpClient Http
@@ -26,7 +28,7 @@ else
         <section class="card user-profile-card">
             <div class="user-profile-head">
                 <div class="user-profile-left">
-                    <img src="/images/default_avatar.webp"
+                    <img src="@AvatarSrc(_user.AvatarUrl)"
                          class="user-profile-avatar-image"
                          alt="@($"Аватар пользователя {_user.FullName}")" />
                     <div class="user-profile-main">
@@ -36,9 +38,18 @@ else
                 </div>
 
                 <div class="user-profile-bio">
-                    @if (_isOwner && _isEditingBio)
+                    @if (_isOwner && _isEditingProfile)
                     {
-                        <InputTextArea @bind-Value="_bioDraft" class="auth-input user-profile-bio-input" />
+                        <div class="user-profile-edit">
+                            <label for="profileFullName">Отображаемое имя</label>
+                            <InputText id="profileFullName" @bind-Value="_fullNameDraft" maxlength="128" class="auth-input" />
+
+                            <label for="profileAvatarUrl">Ссылка на аватар</label>
+                            <InputText id="profileAvatarUrl" @bind-Value="_avatarDraft" maxlength="512" class="auth-input" placeholder="https://..." />
+
+                            <label for="profileBio">О себе</label>
+                            <InputTextArea id="profileBio" @bind-Value="_bioDraft" maxlength="2048" class="auth-input user-profile-bio-input" />
+                        </div>
                     }
                     else
                     {
@@ -55,15 +66,18 @@ else
             @if (_isOwner)
             {
                 <div class="user-profile-actions">
-                    @if (_isEditingBio)
+                    @if (_isEditingProfile)
                     {
-                        <button type="button" class="auth-button" @onclick="SaveBioAsync" disabled="@_isSavingBio">
-                            @(_isSavingBio ? "Сохраняем..." : "Сохранить")
+                        <button type="button" class="auth-button" @onclick="SaveProfileAsync" disabled="@_isSavingProfile">
+                            @(_isSavingProfile ? "Сохраняем..." : "Сохранить")
+                        </button>
+                        <button type="button" class="create-trip-button-secondary" @onclick="CancelEditProfile" disabled="@_isSavingProfile">
+                            Отмена
                         </button>
                     }
                     else
                     {
-                        <button type="button" class="auth-button" @onclick="StartEditBio">
+                        <button type="button" class="auth-button" @onclick="StartEditProfile">
                             Изменить
                         </button>
                     }
@@ -98,6 +112,63 @@ else
                                 SummaryText="_compatibilityReport?.SummaryText" />
         }
 
+        <section class="card user-profile-reviews">
+            <h2>Репутация и отзывы</h2>
+
+            @if (_reviewSummary is null || _reviewSummary.ReviewsCount == 0)
+            {
+                <p class="view-trip-empty">Отзывов пока нет.</p>
+            }
+            else
+            {
+                <div class="reviews-summary">
+                    <span class="rating-badge">
+                        <StarIcon Filled="true" Size="18" />
+                        <span>@FormatRating(_reviewSummary.AverageRating)</span>
+                    </span>
+                    <span class="reviews-count">@_reviewSummary.ReviewsCount @ReviewsWord(_reviewSummary.ReviewsCount)</span>
+                </div>
+                <p class="reviews-detail">
+                    Адекватность: @FormatRating(_reviewSummary.AverageAdequacy) · Стрессоустойчивость: @FormatRating(_reviewSummary.AverageStressResistance)
+                </p>
+
+                <div class="reviews-list">
+                    @foreach (var review in _reviewSummary.Reviews)
+                    {
+                        <ReviewCard Review="review" />
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="card user-profile-history">
+            <h2>История походов</h2>
+
+            @if (_tripHistory.Count == 0)
+            {
+                <p class="view-trip-empty">Завершённых походов пока нет.</p>
+            }
+            else
+            {
+                <ul class="trip-history">
+                    @foreach (var item in _tripHistory)
+                    {
+                        <li class="trip-history-item">
+                            <span class="trip-history-date">@item.StartAt.ToString("dd.MM.yyyy")</span>
+                            <a class="trip-history-name" href="@($"/trip/{item.TripId}")">@item.Name</a>
+                            @if (item.AverageRating is double rating && item.IsOrganizer)
+                            {
+                                <span class="trip-history-rating">
+                                    <StarIcon Filled="@item.IsOrganizer" Size="16" />
+                                    <span>@rating.ToString("F2", RuCulture)</span>
+                                </span>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
         @if (_userTrips.Any())
         {
             <section class="user-profile-trips">
@@ -115,14 +186,20 @@ else
 @code {
     [Parameter] public string Username { get; set; } = string.Empty;
 
+    private static readonly CultureInfo RuCulture = CultureInfo.GetCultureInfo("ru-RU");
+
     private UserProfileDto? _user;
     private bool _isLoading = true;
-    private bool _isEditingBio;
-    private bool _isSavingBio;
+    private bool _isEditingProfile;
+    private bool _isSavingProfile;
+    private string _fullNameDraft = string.Empty;
+    private string _avatarDraft = string.Empty;
     private string _bioDraft = string.Empty;
     private string _statusMessage = string.Empty;
     private CompatibilityReport? _compatibilityReport;
     private BehavioralProfileDto? _behavioralProfile;
+    private ReviewSummaryDto? _reviewSummary;
+    private readonly List<TripHistoryItemDto> _tripHistory = [];
     private readonly List<TripDto> _userTrips = [];
     private bool _isOwner => _user is not null && _user.Id == Auth.UserId;
 
@@ -131,24 +208,24 @@ else
         _isLoading = true;
         _statusMessage = string.Empty;
         _userTrips.Clear();
+        _tripHistory.Clear();
         _compatibilityReport = null;
-        _isEditingBio = false;
+        _reviewSummary = null;
+        _isEditingProfile = false;
         _behavioralProfile = null;
 
         _user = await Http.GetFromJsonAsync<UserProfileDto>($"{ApiRoutes.Auth.UserByUsername}{Username}");
         if (_user is not null)
         {
-            _bioDraft = _user.Bio ?? string.Empty;
+            ResetDrafts();
 
             if (!_isOwner)
-            {
                 await LoadCompatibilityAsync(_user.Id);
-            }
             else
-            {
                 await LoadBehavioralProfileAsync(_user.Id);
-            }
 
+            await LoadReviewsAsync(_user.Id);
+            await LoadTripHistoryAsync(_user.Id);
             await LoadUserTripsAsync(_user.Id);
         }
 
@@ -167,55 +244,26 @@ else
         _behavioralProfile = await response.Content.ReadFromJsonAsync<BehavioralProfileDto>();
     }
 
-    private void GoToSurvey()
+    private async Task LoadReviewsAsync(Guid userId)
     {
-        Nav.NavigateTo("/survey");
-    }
-
-    private void StartEditBio()
-    {
-        _bioDraft = _user?.Bio ?? string.Empty;
-        _isEditingBio = true;
-        _statusMessage = string.Empty;
-    }
-
-    private async Task SaveBioAsync()
-    {
-        if (_user is null || !_isOwner || _isSavingBio)
+        var response = await Http.GetAsync(ApiRoutes.Review.ByUser(userId));
+        if (!response.IsSuccessStatusCode)
         {
+            _reviewSummary = null;
             return;
         }
 
-        _isSavingBio = true;
-        _statusMessage = string.Empty;
+        _reviewSummary = await response.Content.ReadFromJsonAsync<ReviewSummaryDto>();
+    }
 
-        var request = new HttpRequestMessage(HttpMethod.Patch, ApiRoutes.Auth.UpdateBio)
-        {
-            Content = JsonContent.Create(new UpdateUserBioRequest
-            {
-                Bio = _bioDraft
-            })
-        };
+    private async Task LoadTripHistoryAsync(Guid userId)
+    {
+        var response = await Http.GetAsync(ApiRoutes.Trip.History(userId));
+        if (!response.IsSuccessStatusCode)
+            return;
 
-        var response = await Http.SendAsync(request);
-        if (response.IsSuccessStatusCode)
-        {
-            var updatedUser = await response.Content.ReadFromJsonAsync<UserProfileDto>();
-            if (updatedUser is not null)
-            {
-                _user = updatedUser;
-                _bioDraft = _user.Bio ?? string.Empty;
-            }
-
-            _isEditingBio = false;
-            _statusMessage = "Описание обновлено.";
-        }
-        else
-        {
-            _statusMessage = "Не удалось обновить описание.";
-        }
-
-        _isSavingBio = false;
+        var items = await response.Content.ReadFromJsonAsync<List<TripHistoryItemDto>>() ?? [];
+        _tripHistory.AddRange(items);
     }
 
     private async Task LoadCompatibilityAsync(Guid targetId)
@@ -230,9 +278,7 @@ else
         // Отчёт не создаётся, если у кого-то нет поведенческого профиля — это не ошибка страницы.
         var getResponse = await Http.GetAsync($"{ApiRoutes.CompatibilityReport.ByTargetId}{targetId}");
         if (!getResponse.IsSuccessStatusCode)
-        {
             return;
-        }
 
         _compatibilityReport = await getResponse.Content.ReadFromJsonAsync<CompatibilityReport>();
     }
@@ -244,5 +290,102 @@ else
         {
             _userTrips.Add(trip);
         }
+    }
+
+    private void GoToSurvey()
+    {
+        Nav.NavigateTo("/survey");
+    }
+
+    private void StartEditProfile()
+    {
+        if (_user is null)
+            return;
+
+        ResetDrafts();
+        _isEditingProfile = true;
+        _statusMessage = string.Empty;
+    }
+
+    private void CancelEditProfile()
+    {
+        _isEditingProfile = false;
+        ResetDrafts();
+        _statusMessage = string.Empty;
+    }
+
+    private void ResetDrafts()
+    {
+        _fullNameDraft = _user?.FullName ?? string.Empty;
+        _avatarDraft = _user?.AvatarUrl ?? string.Empty;
+        _bioDraft = _user?.Bio ?? string.Empty;
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        if (_user is null || !_isOwner || _isSavingProfile)
+            return;
+
+        if (string.IsNullOrWhiteSpace(_fullNameDraft))
+        {
+            _statusMessage = "Имя не может быть пустым.";
+            return;
+        }
+
+        var avatarUrl = _avatarDraft.Trim();
+        if (!string.IsNullOrEmpty(avatarUrl) &&
+            (!Uri.TryCreate(avatarUrl, UriKind.Absolute, out var avatarUri) ||
+             (avatarUri.Scheme != Uri.UriSchemeHttp && avatarUri.Scheme != Uri.UriSchemeHttps)))
+        {
+            _statusMessage = "Ссылка на аватар должна начинаться с http:// или https://";
+            return;
+        }
+
+        _isSavingProfile = true;
+        _statusMessage = string.Empty;
+
+        var response = await Http.PutAsJsonAsync(ApiRoutes.Auth.UpdateProfile, new UpdateUserProfileRequest
+        {
+            FullName = _fullNameDraft.Trim(),
+            Bio = string.IsNullOrWhiteSpace(_bioDraft) ? null : _bioDraft.Trim(),
+            AvatarUrl = string.IsNullOrWhiteSpace(avatarUrl) ? null : avatarUrl
+        });
+
+        if (response.IsSuccessStatusCode)
+        {
+            var updatedUser = await response.Content.ReadFromJsonAsync<UserProfileDto>();
+            if (updatedUser is not null)
+                _user = updatedUser;
+
+            ResetDrafts();
+            _isEditingProfile = false;
+            _statusMessage = "Профиль обновлён.";
+        }
+        else
+            _statusMessage = "Не удалось обновить профиль.";
+
+        _isSavingProfile = false;
+    }
+
+    private static string AvatarSrc(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? "/images/default_avatar.webp" : url;
+
+    private static string FormatRating(double? value) =>
+        value.HasValue ? value.Value.ToString("F2", RuCulture) : "—";
+
+    private static string ReviewsWord(int count)
+    {
+        var mod100 = count % 100;
+        var mod10 = count % 10;
+
+        if (mod100 is >= 11 and <= 14)
+            return "отзывов";
+
+        return mod10 switch
+        {
+            1 => "отзыв",
+            2 or 3 or 4 => "отзыва",
+            _ => "отзывов"
+        };
     }
 }
