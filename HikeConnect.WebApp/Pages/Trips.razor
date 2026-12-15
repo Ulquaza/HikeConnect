@@ -12,18 +12,62 @@
 
             <div class="filter-row">
                 <label class="filter-checkbox">
-                    <InputCheckbox @bind-Value="onlyHighCompatibility" />
+                    <InputCheckbox @bind-Value="_onlyHighCompatibility" />
                     <span>Совпадение по вайбу >80%</span>
                 </label>
                 <Hint HelpAnchor="catalog">
-                    «Вайб» — это процент совместимости вашего профиля с профилем организатора похода.
+                    «Вайб» — это процент совместимости твоего профиля с профилем организатора похода.
                     Фильтр оставляет только походы с совместимостью выше 80%.
                 </Hint>
             </div>
+
+            <div class="filter-field">
+                <label for="filterPace">Требуемый темп</label>
+                <select id="filterPace" class="auth-input" @bind="_paceFilter">
+                    <option value="">Любой</option>
+                    <option value="pace_comfort">Комфортный</option>
+                    <option value="pace_balanced">Сбалансированный</option>
+                    <option value="pace_sport">Спортивный</option>
+                </select>
+            </div>
+
+            <div class="filter-field">
+                <label for="filterDateFrom">Дата начала с</label>
+                <InputDate TValue="DateTime?" id="filterDateFrom" class="auth-input" @bind="_dateFrom" />
+            </div>
+
+            <div class="filter-field">
+                <label for="filterDateTo">Дата начала по</label>
+                <InputDate TValue="DateTime?" id="filterDateTo" class="auth-input" @bind="_dateTo" />
+            </div>
+
+            @if (ViewerUserId is not null)
+            {
+                <div class="filter-row">
+                    <label class="filter-checkbox">
+                        <InputCheckbox @bind-Value="_onlyMatchingProfile" />
+                        <span>Подходит под мой профиль</span>
+                    </label>
+                    <Hint HelpAnchor="catalog">
+                        Поход подходит, если твой темп, отношение к риску, дисциплина и поведение в конфликте
+                        удовлетворяют требованиям организатора. Нужен пройденный опрос.
+                    </Hint>
+                </div>
+
+                @if (_onlyMatchingProfile && _myProfile is null)
+                {
+                    <p class="filter-note">Пройди поведенческий опрос, чтобы фильтр по стилю работал.</p>
+                }
+            }
         </aside>
 
         <section class="trips-results">
             <h2 class="trips-title">Предстоящие походы</h2>
+
+            @if (ViewerUserId is not null && !FilteredTrips.Any())
+            {
+                <p class="view-trip-empty">По выбранным фильтрам походов нет.</p>
+            }
 
             <div class="trips-grid">
                 @foreach (var trip in FilteredTrips)
@@ -37,15 +81,27 @@
 
 
 @code {
-    private bool onlyHighCompatibility;
+    private bool _onlyHighCompatibility;
+    private bool _onlyMatchingProfile;
+    private string _paceFilter = string.Empty;
+    private DateTime? _dateFrom;
+    private DateTime? _dateTo;
+
     private readonly List<TripDto> _trips = [];
     private readonly Dictionary<Guid, int> _compatibilityByTripId = new();
+    private BehavioralProfileDto? _myProfile;
+
     private Guid? ViewerUserId => Auth.UserId == Guid.Empty ? null : Auth.UserId;
 
     private IEnumerable<TripDto> FilteredTrips =>
-        onlyHighCompatibility
-            ? _trips.Where(trip => _compatibilityByTripId.TryGetValue(trip.Id, out var percent) && percent > 80)
-            : _trips;
+        _trips.Where(trip =>
+            (!_onlyHighCompatibility ||
+             (_compatibilityByTripId.TryGetValue(trip.Id, out var percent) && percent > 80)) &&
+            (string.IsNullOrWhiteSpace(_paceFilter) ||
+             string.Equals(trip.RequiredPace, _paceFilter, StringComparison.OrdinalIgnoreCase)) &&
+            (!_dateFrom.HasValue || trip.StartAt.Date >= _dateFrom.Value.Date) &&
+            (!_dateTo.HasValue || trip.StartAt.Date <= _dateTo.Value.Date) &&
+            (!_onlyMatchingProfile || MatchesMyProfile(trip)));
 
     protected override async Task OnInitializedAsync()
     {
@@ -54,9 +110,11 @@
         _trips.AddRange(trips.OrderBy(trip => trip.StartAt));
 
         if (ViewerUserId is null || ViewerUserId == Guid.Empty)
-        {
             return;
-        }
+
+        var profileResponse = await Http.GetAsync(ApiRoutes.BehavioralProfile.Me);
+        if (profileResponse.IsSuccessStatusCode)
+            _myProfile = await profileResponse.Content.ReadFromJsonAsync<BehavioralProfileDto>();
 
         foreach (var trip in _trips)
         {
@@ -73,17 +131,13 @@
                 {
                     var report = await response.Content.ReadFromJsonAsync<CompatibilityReport>();
                     if (report is not null)
-                    {
                         _compatibilityByTripId[trip.Id] = Math.Clamp(report.CompatibilityPercentage, 0, 100);
-                    }
                 }
                 else
                 {
                     var report = await Http.GetFromJsonAsync<CompatibilityReport>($"{ApiRoutes.CompatibilityReport.ByTargetId}{trip.AuthorId}");
                     if (report is not null)
-                    {
                         _compatibilityByTripId[trip.Id] = Math.Clamp(report.CompatibilityPercentage, 0, 100);
-                    }
                 }
             }
             catch
@@ -92,4 +146,48 @@
             }
         }
     }
+
+    private bool MatchesMyProfile(TripDto trip)
+    {
+        var profile = _myProfile;
+        if (profile is null)
+            return true;
+
+        if (!string.IsNullOrWhiteSpace(trip.RequiredPace) &&
+            !string.Equals(trip.RequiredPace, PaceKey(profile.PacingStyle), StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var filters = trip.Filters;
+        if (filters is null)
+            return true;
+
+        if (!string.IsNullOrWhiteSpace(filters.ConflictStrategy) &&
+            !string.Equals(filters.ConflictStrategy, ConflictKey(profile.ConflictStrategy), StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (filters.RiskToleranceMin is int riskMin && profile.RiskTolerance < riskMin)
+            return false;
+        if (filters.RiskToleranceMax is int riskMax && profile.RiskTolerance > riskMax)
+            return false;
+        if (filters.DisciplineMin is int disciplineMin && profile.DisciplineLevel < disciplineMin)
+            return false;
+
+        return true;
+    }
+
+    private static string? PaceKey(string? value) => value?.Trim() switch
+    {
+        "pace_comfort" or "Комфортный темп" => "pace_comfort",
+        "pace_balanced" or "Сбалансированный темп" => "pace_balanced",
+        "pace_sport" or "Спортивный темп" => "pace_sport",
+        _ => null
+    };
+
+    private static string? ConflictKey(string? value) => value?.Trim() switch
+    {
+        "conflict_compromise" or "Компромиссный диалог" => "conflict_compromise",
+        "conflict_direct" or "Прямой диалог" => "conflict_direct",
+        "conflict_avoid" or "Избегание конфликтов" => "conflict_avoid",
+        _ => null
+    };
 }

@@ -12,6 +12,9 @@ namespace HikeConnect.Core.Interfaces
 
         Task<Trip?> CreateAsync(CreateTripRequest trip, Guid userId, CancellationToken ct = default);
 
+        /// <summary>История завершённых походов пользователя с оценками организатора (Р1 3.2 «история походов»).</summary>
+        Task<IReadOnlyList<TripHistoryItemDto>> GetHistoryAsync(Guid userId, CancellationToken ct = default);
+
         /// <summary>Правка похода до даты начала (Р7 3.2: update(request) доступен только до startAt).</summary>
         Task<ServiceResult<Trip>> UpdateAsync(Guid tripId, UpdateTripRequest request, Guid userId, CancellationToken ct = default);
 

@@ -9,8 +9,10 @@ namespace HikeConnect.Core.Dtos
         public Guid UserId { get; set; }
         public ParticipationRequestStatus Status { get; set; }
         public DateTime AppliedAt { get; set; }
+        public string? ApplicantComment { get; set; }
         public string? UserFullName { get; set; }
         public string? UserName { get; set; }
+        public string? UserAvatarUrl { get; set; }
 
         /// <summary>
         /// Признак наличия поведенческого профиля у кандидата. Заполняется только для инициатора похода:

@@ -11,6 +11,9 @@ namespace HikeConnect.Infrastructure.Contexts
         public DbSet<BehavioralProfile> BehavioralProfiles { get; set; }
         public DbSet<CompatibilityReport> CompatibilityReports { get; set; }
         public DbSet<ParticipationRequest> ParticipationRequests { get; set; }
+        public DbSet<Review> Reviews { get; set; }
+        public DbSet<Notification> Notifications { get; set; }
+        public DbSet<Message> Messages { get; set; }
         public DbSet<Trip> Trips { get; set; }
 
         public HikeConnectContext(DbContextOptions<HikeConnectContext> options) : base(options)
@@ -23,7 +26,10 @@ namespace HikeConnect.Infrastructure.Contexts
 
             builder.ApplyConfiguration(new BehavioralProfileConfiguration());
             builder.ApplyConfiguration(new CompatibilityReportConfiguration());
+            builder.ApplyConfiguration(new MessageConfiguration());
+            builder.ApplyConfiguration(new NotificationConfiguration());
             builder.ApplyConfiguration(new ParticipationRequestConfiguration());
+            builder.ApplyConfiguration(new ReviewConfiguration());
             builder.ApplyConfiguration(new TripConfiguration());
             builder.ApplyConfiguration(new UserConfiguration());
 

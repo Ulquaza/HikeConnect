@@ -2,6 +2,7 @@ using HikeConnect.Core.Dtos;
 using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
 using HikeConnect.Core.Results;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace HikeConnect.Application.Services
@@ -14,12 +15,7 @@ namespace HikeConnect.Application.Services
         private readonly IBehavioralProfileRepository _behavioralProfileRepository;
         private readonly ILogger<ParticipationRequestService> _logger;
 
-        public ParticipationRequestService(
-            IParticipationRequestRepository participationRequestRepository,
-            ITripRepository tripRepository,
-            ICompatibilityReportService compatibilityReportService,
-            IBehavioralProfileRepository behavioralProfileRepository,
-            ILogger<ParticipationRequestService> logger)
+        public ParticipationRequestService(IParticipationRequestRepository participationRequestRepository, ITripRepository tripRepository, ICompatibilityReportService compatibilityReportService, IBehavioralProfileRepository behavioralProfileRepository, ILogger<ParticipationRequestService> logger)
         {
             _participationRequestRepository = participationRequestRepository;
             _tripRepository = tripRepository;
@@ -28,29 +24,48 @@ namespace HikeConnect.Application.Services
             _logger = logger;
         }
 
-        public async Task<ParticipationRequestDto?> CreateAsync(Guid tripId, Guid userId, CancellationToken ct = default)
+        public async Task<ParticipationRequestDto?> CreateAsync(Guid tripId, Guid userId, string? applicantComment = null, CancellationToken ct = default)
         {
-            if (tripId == Guid.Empty || userId == Guid.Empty) return null;
+            if (tripId == Guid.Empty || userId == Guid.Empty)
+                return null;
+
+            var comment = string.IsNullOrWhiteSpace(applicantComment) ? null : applicantComment.Trim();
+            if (comment is { Length: > 1024 })
+                return null;
 
             var trip = await _tripRepository.GetByIdAsync(tripId, ct);
-            if (trip is null || trip.AuthorId == userId) return null;
+            if (trip is null || trip.AuthorId == userId)
+                return null;
 
             // Заявки принимаются только когда набор открыт (Р7 табл. 1).
-            if (trip.Status != TripStatus.Planned) return null;
+            if (trip.Status != TripStatus.Planned)
+                return null;
 
             // Повторная подача заявки на тот же поход не допускается (Р2 T3).
             var existingRequest = await _participationRequestRepository.GetByTripAndUserAsync(tripId, userId, ct);
-            if (existingRequest is not null) return MapToDto(existingRequest);
+            if (existingRequest is not null)
+                return MapToDto(existingRequest);
 
             var request = new ParticipationRequest
             {
                 TripId = tripId,
                 UserId = userId,
                 Status = ParticipationRequestStatus.Pending,
-                AppliedAt = DateTime.UtcNow
+                AppliedAt = DateTime.UtcNow,
+                ApplicantComment = comment
             };
 
-            var created = await _participationRequestRepository.AddAsync(request, ct);
+            ParticipationRequest? created;
+            try
+            {
+                created = await _participationRequestRepository.AddAsync(request, ct);
+            }
+            catch (DbUpdateException)
+            {
+                // Параллельная заявка успела вставиться раньше — уникальный индекс (TripId, UserId) её отклонил.
+                var concurrent = await _participationRequestRepository.GetByTripAndUserAsync(tripId, userId, ct);
+                return concurrent is null ? null : MapToDto(concurrent);
+            }
 
             // Р2 F5: при подаче заявки расчёт совместимости выполняется сразу.
             await TryBuildCompatibilityReportAsync(userId, trip.AuthorId, ct);
@@ -60,12 +75,15 @@ namespace HikeConnect.Application.Services
 
         public async Task<ParticipationRequestDto?> GetByIdAsync(Guid id, Guid callerId, bool isAdmin, CancellationToken ct = default)
         {
-            if (id == Guid.Empty) return null;
+            if (id == Guid.Empty)
+                return null;
 
             var request = await _participationRequestRepository.GetByIdAsync(id, ct);
-            if (request is null) return null;
+            if (request is null)
+                return null;
 
-            if (isAdmin || request.UserId == callerId) return MapToDto(request);
+            if (isAdmin || request.UserId == callerId)
+                return MapToDto(request);
 
             var trip = await _tripRepository.GetByIdAsync(request.TripId, ct);
             return trip is not null && trip.AuthorId == callerId ? MapToDto(request) : null;
@@ -73,10 +91,12 @@ namespace HikeConnect.Application.Services
 
         public async Task<IReadOnlyList<ParticipationRequestDto>> GetByTripIdAsync(Guid tripId, Guid callerId, CancellationToken ct = default)
         {
-            if (tripId == Guid.Empty) return [];
+            if (tripId == Guid.Empty)
+                return [];
 
             var trip = await _tripRepository.GetByIdAsync(tripId, ct);
-            if (trip is null) return [];
+            if (trip is null)
+                return [];
 
             var requests = await _participationRequestRepository.GetByTripIdAsync(tripId, ct);
             var isOrganizer = trip.AuthorId == callerId;
@@ -86,17 +106,13 @@ namespace HikeConnect.Application.Services
             {
                 // Остальным видны только принятые участники и собственная заявка (Р2 F1, Р3 1.3).
                 if (!isOrganizer && request.Status != ParticipationRequestStatus.Approved && request.UserId != callerId)
-                {
                     continue;
-                }
 
                 var dto = MapToDto(request);
 
                 // Инициатору нужны процент совместимости и риски по кандидату (L2 шаг 2).
                 if (isOrganizer)
-                {
                     await FillCompatibilityAsync(dto, callerId, request.UserId, ct);
-                }
 
                 result.Add(dto);
             }
@@ -106,7 +122,8 @@ namespace HikeConnect.Application.Services
 
         public async Task<IReadOnlyList<ParticipationRequestDto>> GetByUserIdAsync(Guid userId, CancellationToken ct = default)
         {
-            if (userId == Guid.Empty) return [];
+            if (userId == Guid.Empty)
+                return [];
 
             var requests = await _participationRequestRepository.GetByUserIdAsync(userId, ct);
             return requests.Select(MapToDto).ToList();
@@ -114,10 +131,12 @@ namespace HikeConnect.Application.Services
 
         public async Task DeleteAsync(Guid requestId, CancellationToken ct = default)
         {
-            if (requestId == Guid.Empty) return;
+            if (requestId == Guid.Empty)
+                return;
 
             var request = await _participationRequestRepository.GetByIdAsync(requestId, ct);
-            if (request is null) return;
+            if (request is null)
+                return;
 
             await _participationRequestRepository.DeleteAsync(request, ct);
         }
@@ -127,10 +146,12 @@ namespace HikeConnect.Application.Services
             var request = requestId == Guid.Empty
                 ? null
                 : await _participationRequestRepository.GetByIdAsync(requestId, ct);
-            if (request is null) return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
+            if (request is null)
+                return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
 
             var trip = await _tripRepository.GetByIdAsync(request.TripId, ct);
-            if (trip is null) return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
+            if (trip is null)
+                return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
 
             // Approve/Reject доступны только инициатору своих походов (Р2 F1).
             if (trip.AuthorId != organizerId)
@@ -150,10 +171,12 @@ namespace HikeConnect.Application.Services
             var request = requestId == Guid.Empty
                 ? null
                 : await _participationRequestRepository.GetByIdAsync(requestId, ct);
-            if (request is null) return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
+            if (request is null)
+                return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
 
             var trip = await _tripRepository.GetByIdAsync(request.TripId, ct);
-            if (trip is null) return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
+            if (trip is null)
+                return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
 
             if (trip.AuthorId != organizerId)
                 return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.Forbidden);
@@ -172,7 +195,8 @@ namespace HikeConnect.Application.Services
             var request = requestId == Guid.Empty
                 ? null
                 : await _participationRequestRepository.GetByIdAsync(requestId, ct);
-            if (request is null) return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
+            if (request is null)
+                return ServiceResult<ParticipationRequestDto>.Fail(ServiceError.NotFound);
 
             // Отменить можно только собственную заявку (Р2 F1).
             if (request.UserId != userId)
@@ -196,11 +220,13 @@ namespace HikeConnect.Application.Services
             var candidateProfile = await _behavioralProfileRepository.GetByUserIdAsync(candidateId, ct);
             dto.HasBehavioralProfile = candidateProfile is not null;
 
-            if (candidateProfile is null) return;
+            if (candidateProfile is null)
+                return;
 
             var report = await _compatibilityReportService.GetByUsersIdAsync(organizerId, candidateId, ct)
                          ?? await _compatibilityReportService.CreateAsync(organizerId, candidateId, ct);
-            if (report is null) return;
+            if (report is null)
+                return;
 
             dto.CompatibilityPercentage = report.CompatibilityPercentage;
             dto.RiskPoints = report.RiskPoints?.ToList();
@@ -242,8 +268,10 @@ namespace HikeConnect.Application.Services
                 UserId = request.UserId,
                 Status = request.Status,
                 AppliedAt = request.AppliedAt,
+                ApplicantComment = request.ApplicantComment,
                 UserFullName = request.User?.FullName,
-                UserName = request.User?.UserName
+                UserName = request.User?.UserName,
+                UserAvatarUrl = request.User?.AvatarUrl
             };
         }
     }

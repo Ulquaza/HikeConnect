@@ -53,9 +53,7 @@
         _matchPercent = 0;
 
         if (Trip is null || ViewerUserId is null || ViewerUserId == Guid.Empty)
-        {
             return;
-        }
 
         if (Trip.AuthorId == ViewerUserId.Value)
         {
@@ -83,9 +81,7 @@
 
             var existingReport = await Http.GetFromJsonAsync<CompatibilityReport>($"{ApiRoutes.CompatibilityReport.ByTargetId}{targetUserId}");
             if (existingReport is not null)
-            {
                 _matchPercent = Math.Clamp(existingReport.CompatibilityPercentage, 0, 100);
-            }
         }
         catch
         {
@@ -96,9 +92,7 @@
     private Task NavigateFromMatchAsync()
     {
         if (Trip is null || Trip.Id == Guid.Empty)
-        {
             return Task.CompletedTask;
-        }
 
         var targetUrl = ViewerUserId is null || ViewerUserId == Guid.Empty
             ? "/login"

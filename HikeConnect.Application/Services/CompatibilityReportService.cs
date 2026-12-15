@@ -10,10 +10,7 @@ namespace HikeConnect.Application.Services
         private readonly IBehavioralProfileRepository _behavioralProfileRepository;
         private readonly IMatchingService _matchingService;
 
-        public CompatibilityReportService(
-            ICompatibilityReportRepository compatibilityReportRepository,
-            IBehavioralProfileRepository behavioralProfileRepository,
-            IMatchingService matchingService)
+        public CompatibilityReportService(ICompatibilityReportRepository compatibilityReportRepository, IBehavioralProfileRepository behavioralProfileRepository, IMatchingService matchingService)
         {
             _compatibilityReportRepository = compatibilityReportRepository;
             _behavioralProfileRepository = behavioralProfileRepository;
@@ -23,16 +20,12 @@ namespace HikeConnect.Application.Services
         public async Task<CompatibilityReport?> CreateAsync(Guid authorId, Guid targetId, CancellationToken cancellationToken = default)
         {
             if (authorId == Guid.Empty || targetId == Guid.Empty || authorId == targetId)
-            {
                 return null;
-            }
 
             var authorProfile = await _behavioralProfileRepository.GetByUserIdAsync(authorId, cancellationToken);
             var targetProfile = await _behavioralProfileRepository.GetByUserIdAsync(targetId, cancellationToken);
             if (authorProfile is null || targetProfile is null)
-            {
                 return null;
-            }
 
             var existingReport = await _compatibilityReportRepository.GetByUsersIdAsync(authorId, targetId, cancellationToken);
             if (existingReport is not null)
@@ -55,29 +48,31 @@ namespace HikeConnect.Application.Services
 
         public async Task<CompatibilityReport?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
         {
-            if (id == Guid.Empty) return null;
+            if (id == Guid.Empty)
+                return null;
 
             return await _compatibilityReportRepository.GetByIdAsync(id, cancellationToken);
         }
 
         public async Task<CompatibilityReport?> GetByUsersIdAsync(Guid authorId, Guid targetId, CancellationToken cancellationToken = default)
         {
-            if (authorId == Guid.Empty || targetId == Guid.Empty) return null;
+            if (authorId == Guid.Empty || targetId == Guid.Empty)
+                return null;
 
             var report = await _compatibilityReportRepository.GetByUsersIdAsync(authorId, targetId, cancellationToken);
-            if (report is null) return null;
+            if (report is null)
+                return null;
 
             if (DateTime.UtcNow - report.CreatedAt >= TimeSpan.FromDays(7))
-            {
                 return await CreateAsync(authorId, targetId, cancellationToken);
-            }
 
             return report;
         }
 
         public async Task<IReadOnlyList<CompatibilityReport>> GetByAuthorIdAsync(Guid authorId, CancellationToken cancellationToken = default)
         {
-            if (authorId == Guid.Empty) return [];
+            if (authorId == Guid.Empty)
+                return [];
 
             return await _compatibilityReportRepository.GetByAuthorIdAsync(authorId, cancellationToken);
         }
@@ -89,7 +84,8 @@ namespace HikeConnect.Application.Services
 
         public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
         {
-            if (id == Guid.Empty) return;
+            if (id == Guid.Empty)
+                return;
 
             await _compatibilityReportRepository.DeleteAsync(id, cancellationToken);
         }

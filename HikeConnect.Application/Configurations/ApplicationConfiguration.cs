@@ -17,6 +17,9 @@ namespace HikeConnect.Application.Configurations
             services.AddScoped<IBehavioralProfileService, BehavioralProfileService>();
             services.AddScoped<ICompatibilityReportService, CompatibilityReportService>();
             services.AddScoped<IParticipationRequestService, ParticipationRequestService>();
+            services.AddScoped<IReviewService, ReviewService>();
+            services.AddScoped<INotificationService, NotificationService>();
+            services.AddScoped<IChatService, ChatService>();
             services.AddScoped<ITripService, TripService>();
         }
     }

@@ -16,7 +16,8 @@ namespace HikeConnect.Infrastructure.Repositories
 
         public async Task<Trip?> AddAsync(Trip trip, CancellationToken ct = default)
         {
-            if (trip is null) return null;
+            if (trip is null)
+                return null;
 
             _context.Trips.Add(trip);
             await _context.SaveChangesAsync(ct);
@@ -28,7 +29,8 @@ namespace HikeConnect.Infrastructure.Repositories
         {
             var trip = await _context.Trips.FirstOrDefaultAsync(x => x.Id == id, ct);
 
-            if (trip is null) return;
+            if (trip is null)
+                return;
 
             _context.Trips.Remove(trip);
             await _context.SaveChangesAsync(ct);
@@ -56,9 +58,21 @@ namespace HikeConnect.Infrastructure.Repositories
                 .ToListAsync(ct);
         }
 
+        public async Task<IReadOnlyList<Trip>> GetCompletedHistoryForUserAsync(Guid userId, CancellationToken ct = default)
+        {
+            return await _context.Trips
+                .AsNoTracking()
+                .Where(x => x.Status == TripStatus.Completed &&
+                    (x.AuthorId == userId ||
+                     x.ParticipationRequests.Any(r => r.UserId == userId && r.Status == ParticipationRequestStatus.Approved)))
+                .OrderByDescending(x => x.StartAt)
+                .ToListAsync(ct);
+        }
+
         public async Task<Trip?> UpdateAsync(Trip trip, CancellationToken ct = default)
         {
-            if (trip is null) return null;
+            if (trip is null)
+                return null;
 
             // Меняем только сам поход: Update() обошёл бы граф и пометил загруженного Author как изменённого.
             _context.Entry(trip).State = EntityState.Modified;

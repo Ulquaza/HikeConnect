@@ -103,9 +103,7 @@
             Nav.NavigateTo("/login");
         }
         else
-        {
             _statusMessage = content?.ErrorMessage ?? "Ошибка регистрации.";
-        }
     }
 
     private static T? TryDeserialize<T>(string json, out string? error)

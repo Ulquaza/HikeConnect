@@ -54,8 +54,7 @@ namespace HikeConnect.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId")
-                        .IsUnique();
+                    b.HasIndex("UserId");
 
                     b.ToTable("BehavioralProfiles");
                 });
@@ -100,11 +99,93 @@ namespace HikeConnect.Infrastructure.Migrations
                     b.ToTable("CompatibilityReports");
                 });
 
+            modelBuilder.Entity("HikeConnect.Core.Entities.Message", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SenderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderId");
+
+                    b.HasIndex("RecipientId", "ReadAt");
+
+                    b.HasIndex("TripId", "CreatedAt");
+
+                    b.ToTable("Messages");
+                });
+
+            modelBuilder.Entity("HikeConnect.Core.Entities.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "IsRead");
+
+                    b.ToTable("Notifications");
+                });
+
             modelBuilder.Entity("HikeConnect.Core.Entities.ParticipationRequest", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ApplicantComment")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
 
                     b.Property<DateTime>("AppliedAt")
                         .HasColumnType("timestamp with time zone");
@@ -120,11 +201,55 @@ namespace HikeConnect.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TripId");
-
                     b.HasIndex("UserId");
 
+                    b.HasIndex("TripId", "UserId")
+                        .IsUnique();
+
                     b.ToTable("ParticipationRequests");
+                });
+
+            modelBuilder.Entity("HikeConnect.Core.Entities.Review", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AdequacyRating")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Emotion")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StressResistance")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TargetId");
+
+                    b.HasIndex("TripId");
+
+                    b.HasIndex("AuthorId", "TripId")
+                        .IsUnique();
+
+                    b.ToTable("Reviews");
                 });
 
             modelBuilder.Entity("HikeConnect.Core.Entities.Trip", b =>
@@ -144,10 +269,17 @@ namespace HikeConnect.Infrastructure.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
 
+                    b.Property<DateTime>("EndAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
+
+                    b.Property<string>("RequiredPace")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTime>("StartAt")
                         .HasColumnType("timestamp with time zone");
@@ -170,6 +302,10 @@ namespace HikeConnect.Infrastructure.Migrations
 
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer");
+
+                    b.Property<string>("AvatarUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
 
                     b.Property<string>("Bio")
                         .HasMaxLength(2048)
@@ -378,8 +514,8 @@ namespace HikeConnect.Infrastructure.Migrations
             modelBuilder.Entity("HikeConnect.Core.Entities.BehavioralProfile", b =>
                 {
                     b.HasOne("HikeConnect.Core.Entities.User", "User")
-                        .WithOne("BehavioralProfile")
-                        .HasForeignKey("HikeConnect.Core.Entities.BehavioralProfile", "UserId")
+                        .WithMany("BehavioralProfiles")
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -405,6 +541,44 @@ namespace HikeConnect.Infrastructure.Migrations
                     b.Navigation("Target");
                 });
 
+            modelBuilder.Entity("HikeConnect.Core.Entities.Message", b =>
+                {
+                    b.HasOne("HikeConnect.Core.Entities.User", "Recipient")
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HikeConnect.Core.Entities.User", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HikeConnect.Core.Entities.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recipient");
+
+                    b.Navigation("Sender");
+
+                    b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("HikeConnect.Core.Entities.Notification", b =>
+                {
+                    b.HasOne("HikeConnect.Core.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("HikeConnect.Core.Entities.ParticipationRequest", b =>
                 {
                     b.HasOne("HikeConnect.Core.Entities.Trip", "Trip")
@@ -424,6 +598,33 @@ namespace HikeConnect.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("HikeConnect.Core.Entities.Review", b =>
+                {
+                    b.HasOne("HikeConnect.Core.Entities.User", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HikeConnect.Core.Entities.User", "Target")
+                        .WithMany()
+                        .HasForeignKey("TargetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HikeConnect.Core.Entities.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Target");
+
+                    b.Navigation("Trip");
+                });
+
             modelBuilder.Entity("HikeConnect.Core.Entities.Trip", b =>
                 {
                     b.HasOne("HikeConnect.Core.Entities.User", "Author")
@@ -432,7 +633,33 @@ namespace HikeConnect.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.OwnsOne("HikeConnect.Core.Entities.TripFilters", "Filters", b1 =>
+                        {
+                            b1.Property<Guid>("TripId");
+
+                            b1.Property<string>("ConflictStrategy");
+
+                            b1.Property<int?>("DisciplineMin");
+
+                            b1.Property<int?>("RiskToleranceMax");
+
+                            b1.Property<int?>("RiskToleranceMin");
+
+                            b1.HasKey("TripId");
+
+                            b1.ToTable("Trips");
+
+                            b1
+                                .ToJson("Filters")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TripId");
+                        });
+
                     b.Navigation("Author");
+
+                    b.Navigation("Filters");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -493,8 +720,7 @@ namespace HikeConnect.Infrastructure.Migrations
 
             modelBuilder.Entity("HikeConnect.Core.Entities.User", b =>
                 {
-                    b.Navigation("BehavioralProfile")
-                        .IsRequired();
+                    b.Navigation("BehavioralProfiles");
 
                     b.Navigation("CompatibilityReportsWhereAuthor");
 

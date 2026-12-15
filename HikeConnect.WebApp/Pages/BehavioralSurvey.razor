@@ -1,4 +1,4 @@
-﻿@page "/survey"
+@page "/survey"
 
 @attribute [Authorize]
 
@@ -246,9 +246,7 @@
     private async Task SubmitSurveyAsync()
     {
         if (_isSubmitting || _answersByQuestionCode.Count != _questions.Count)
-        {
             return;
-        }
 
         _isSubmitting = true;
         _statusMessage = string.Empty;
@@ -264,20 +262,8 @@
                 .ToList()
         };
 
-        HttpResponseMessage response;
-        if (_hasExistingProfile)
-        {
-            response = await Http.PutAsJsonAsync(ApiRoutes.BehavioralProfile.Survey, request);
-            if (response.StatusCode == HttpStatusCode.NotFound)
-            {
-                _hasExistingProfile = false;
-                response = await Http.PostAsJsonAsync(ApiRoutes.BehavioralProfile.Base, request);
-            }
-        }
-        else
-        {
-            response = await Http.PostAsJsonAsync(ApiRoutes.BehavioralProfile.Base, request);
-        }
+        // Каждый завершённый опрос создаёт новую запись профиля, история сохраняется (Р5, Р6 2.3).
+        var response = await Http.PostAsJsonAsync(ApiRoutes.BehavioralProfile.Base, request);
 
         if (response.IsSuccessStatusCode)
         {
@@ -286,9 +272,7 @@
             _statusMessage = string.Empty;
         }
         else
-        {
             _statusMessage = "Не удалось сохранить ответы. Попробуй еще раз.";
-        }
 
         _isSubmitting = false;
     }
