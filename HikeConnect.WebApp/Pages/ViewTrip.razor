@@ -79,7 +79,7 @@ else
                           class="auth-input join-textarea"
                           rows="3"
                           maxlength="1024"
-                          placeholder="Расскажите о своём опыте или задайте вопрос"
+                          placeholder="Расскажи о своём опыте или задай вопрос"
                           @bind="_joinComment"
                           @bind:event="oninput"></textarea>
                 <div class="join-form-actions">
@@ -616,7 +616,7 @@ else
             var createdOrExistingRequest = await response.Content.ReadFromJsonAsync<ParticipationRequestDto>();
             _statusMessage = createdOrExistingRequest?.Status switch
             {
-                ParticipationRequestStatus.Rejected => "Организатор ранее отклонил вашу заявку для этого похода.",
+                ParticipationRequestStatus.Rejected => "Организатор ранее отклонил твою заявку для этого похода.",
                 ParticipationRequestStatus.Canceled => "Заявка ранее отменена. Повторно подать заявку на этот поход нельзя.",
                 _ => "Заявка отправлена организатору."
             };

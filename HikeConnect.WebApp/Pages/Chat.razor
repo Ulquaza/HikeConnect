@@ -49,7 +49,7 @@
             else
             {
                 <span class="chat-banner-main">
-                    Совместимость не рассчитана: у одного из вас ещё нет поведенческого профиля.
+                    Совместимость не рассчитана: у тебя или у собеседника ещё нет поведенческого профиля.
                 </span>
             }
             <a class="chat-banner-link" href="/help#compatibility">Подробнее в справке</a>
@@ -58,7 +58,7 @@
         <section class="chat-messages">
             @if (_thread.Messages.Count == 0)
             {
-                <p class="view-trip-empty">Сообщений пока нет. Задайте уточняющий вопрос до похода.</p>
+                <p class="view-trip-empty">Сообщений пока нет. Задай уточняющий вопрос до похода.</p>
             }
             else
             {
@@ -261,7 +261,7 @@
             return "существенных рисков не выявлено";
 
         var label = string.IsNullOrWhiteSpace(risk.Label) ? risk.Code : risk.Label;
-        return $"обратите внимание: {label?.ToLowerInvariant()}";
+        return $"обрати внимание: {label?.ToLowerInvariant()}";
     }
 
     private static string AvatarSrc(string? url) =>
