@@ -10,7 +10,7 @@ namespace HikeConnect.Api
 {
     public class Program
     {
-        public static void Main(string[] args)
+        public static async Task Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
 
@@ -71,8 +71,7 @@ namespace HikeConnect.Api
 
             using (var scope = app.Services.CreateScope())
             {
-                var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Contexts.HikeConnectContext>();
-                db.Database.Migrate();
+                await Infrastructure.Contexts.DatabaseInitializer.InitializeAsync(scope.ServiceProvider);
             }
 
             // Configure the HTTP request pipeline.

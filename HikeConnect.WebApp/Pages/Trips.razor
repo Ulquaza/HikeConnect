@@ -10,10 +10,16 @@
         <aside class="trips-filters">
             <h2>Фильтры</h2>
 
-            <label class="filter-checkbox">
-                <InputCheckbox @bind-Value="onlyHighCompatibility" />
-                <span>Совпадение по вайбу >80%</span>
-            </label>
+            <div class="filter-row">
+                <label class="filter-checkbox">
+                    <InputCheckbox @bind-Value="onlyHighCompatibility" />
+                    <span>Совпадение по вайбу >80%</span>
+                </label>
+                <Hint HelpAnchor="catalog">
+                    «Вайб» — это процент совместимости вашего профиля с профилем организатора похода.
+                    Фильтр оставляет только походы с совместимостью выше 80%.
+                </Hint>
+            </div>
         </aside>
 
         <section class="trips-results">

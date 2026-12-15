@@ -82,24 +82,7 @@ else
                 }
                 else
                 {
-                    <div class="user-profile-survey-grid">
-                        <div>
-                            <span>Темп:</span>
-                            <strong>@_behavioralProfile.PacingStyle</strong>
-                        </div>
-                        <div>
-                            <span>Конфликты:</span>
-                            <strong>@_behavioralProfile.ConflictStrategy</strong>
-                        </div>
-                        <div>
-                            <span>Риск:</span>
-                            <strong>@_behavioralProfile.RiskTolerance%</strong>
-                        </div>
-                        <div>
-                            <span>Дисциплина:</span>
-                            <strong>@_behavioralProfile.DisciplineLevel%</strong>
-                        </div>
-                    </div>
+                    <QualitiesChart Profile="_behavioralProfile" />
                 }
 
                 <button type="button" class="auth-button" @onclick="GoToSurvey">
@@ -139,7 +122,7 @@ else
     private string _bioDraft = string.Empty;
     private string _statusMessage = string.Empty;
     private CompatibilityReport? _compatibilityReport;
-    private BehavioralProfile? _behavioralProfile;
+    private BehavioralProfileDto? _behavioralProfile;
     private readonly List<TripDto> _userTrips = [];
     private bool _isOwner => _user is not null && _user.Id == Auth.UserId;
 
@@ -181,7 +164,7 @@ else
             return;
         }
 
-        _behavioralProfile = await response.Content.ReadFromJsonAsync<BehavioralProfile>();
+        _behavioralProfile = await response.Content.ReadFromJsonAsync<BehavioralProfileDto>();
     }
 
     private void GoToSurvey()

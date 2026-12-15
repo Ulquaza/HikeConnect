@@ -1,0 +1,68 @@
+@using HikeConnect.Core.Dtos
+
+@if (_rows.Count > 0)
+{
+    <div class="qualities-chart">
+        @foreach (var row in _rows)
+        {
+            <div class="quality-row">
+                <div class="quality-head">
+                    <span>@row.Title</span>
+                    <span>@row.ValueLabel</span>
+                </div>
+                <div class="quality-track">
+                    <div class="quality-fill" style="width:@($"{row.Percent}%");"></div>
+                </div>
+            </div>
+        }
+
+        <p class="quality-caption">Шкалы показывают выраженность качества, а не оценку пользователя.</p>
+    </div>
+}
+
+@code {
+    [Parameter] public BehavioralProfileDto? Profile { get; set; }
+
+    private readonly List<QualityRow> _rows = [];
+
+    protected override void OnParametersSet()
+    {
+        _rows.Clear();
+
+        if (Profile is null)
+        {
+            return;
+        }
+
+        _rows.Add(new QualityRow("Отношение к риску", ToPercent(Profile.RiskTolerance), $"{Clamp(Profile.RiskTolerance)}%"));
+        _rows.Add(new QualityRow("Уровень дисциплины", ToPercent(Profile.DisciplineLevel), $"{Clamp(Profile.DisciplineLevel)}%"));
+        _rows.Add(new QualityRow("Темп движения", ResolvePacePercent(Profile.PacingStyle), Profile.PacingStyle));
+        _rows.Add(new QualityRow("Поведение в конфликте", ResolveConflictPercent(Profile.ConflictStrategy), Profile.ConflictStrategy));
+    }
+
+    /// <summary>Порядок темпа совпадает с расчётом совместимости: комфортный → сбалансированный → спортивный.</summary>
+    private static int ResolvePacePercent(string? style) =>
+        style?.Trim() switch
+        {
+            "Комфортный темп" or "pace_comfort" => 0,
+            "Сбалансированный темп" or "pace_balanced" => 50,
+            "Спортивный темп" or "pace_sport" => 100,
+            _ => 0
+        };
+
+    /// <summary>Стратегии упорядочены по активности в конфликте, как в анкете.</summary>
+    private static int ResolveConflictPercent(string? strategy) =>
+        strategy?.Trim() switch
+        {
+            "Избегание конфликтов" or "conflict_avoid" => 0,
+            "Компромиссный диалог" or "conflict_compromise" => 50,
+            "Прямой диалог" or "conflict_direct" => 100,
+            _ => 0
+        };
+
+    private static int Clamp(int value) => Math.Clamp(value, 0, 100);
+
+    private static int ToPercent(int value) => Math.Clamp(Clamp(value), 4, 100);
+
+    private sealed record QualityRow(string Title, int Percent, string ValueLabel);
+}
