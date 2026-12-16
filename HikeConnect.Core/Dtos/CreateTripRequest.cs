@@ -11,5 +11,10 @@ namespace HikeConnect.Core.Dtos
         public string? RequiredPace { get; set; }
 
         public Entities.TripFilters? Filters { get; set; }
+
+        /// <summary>Необязательная точка на карте: широта и долгота задаются только вместе.</summary>
+        public double? Latitude { get; set; }
+
+        public double? Longitude { get; set; }
     }
 }

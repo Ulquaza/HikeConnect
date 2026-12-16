@@ -17,6 +17,12 @@ namespace HikeConnect.Core.Entities
         /// <summary>Требования к стилю участника (jsonb).</summary>
         public TripFilters? Filters { get; set; }
 
+        /// <summary>Необязательная точка маршрута на карте (широта).</summary>
+        public double? Latitude { get; set; }
+
+        /// <summary>Необязательная точка маршрута на карте (долгота).</summary>
+        public double? Longitude { get; set; }
+
         public virtual User? Author { get; set; }
 
         public virtual ICollection<ParticipationRequest> ParticipationRequests { get; set; } = new List<ParticipationRequest>();
