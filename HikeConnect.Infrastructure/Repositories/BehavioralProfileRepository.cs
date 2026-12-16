@@ -70,6 +70,15 @@ namespace HikeConnect.Infrastructure.Repositories
                 .ToListAsync(cancellationToken);
         }
 
+        public async Task<IReadOnlyCollection<Guid>> GetUserIdsWithProfilesAsync(CancellationToken ct = default)
+        {
+            return await _context.BehavioralProfiles
+                .AsNoTracking()
+                .Select(x => x.UserId)
+                .Distinct()
+                .ToListAsync(ct);
+        }
+
         public async Task<BehavioralProfile?> UpdateAsync(BehavioralProfile profile, CancellationToken cancellationToken = default)
         {
             if (profile is null)
