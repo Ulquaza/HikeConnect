@@ -196,76 +196,52 @@ namespace HikeConnect.Infrastructure.Crm
 
         private static string? TryReadIdFromRestPayload(JsonElement payload)
         {
-            var id = ReadId(payload);
-            if (!string.IsNullOrWhiteSpace(id))
-                return id;
+            return FindFirstId(payload, 0);
+        }
 
-            if (payload.ValueKind == JsonValueKind.Object
-                && payload.TryGetProperty("data", out var dataElement))
+        private static string? TryReadFirstIdFromRestList(JsonElement payload)
+        {
+            return FindFirstId(payload, 0);
+        }
+
+        private static string? FindFirstId(JsonElement element, int depth)
+        {
+            if (depth > 6)
+                return null;
+
+            if (element.ValueKind == JsonValueKind.Array)
             {
-                id = ReadId(dataElement);
+                foreach (var item in element.EnumerateArray())
+                {
+                    var id = FindFirstId(item, depth + 1);
+                    if (!string.IsNullOrWhiteSpace(id))
+                        return id;
+                }
+
+                return null;
+            }
+
+            if (element.ValueKind != JsonValueKind.Object)
+                return null;
+
+            if (element.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String)
+            {
+                var id = idElement.GetString();
+                if (!string.IsNullOrWhiteSpace(id))
+                    return id;
+            }
+
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.Value.ValueKind != JsonValueKind.Object && property.Value.ValueKind != JsonValueKind.Array)
+                    continue;
+
+                var id = FindFirstId(property.Value, depth + 1);
                 if (!string.IsNullOrWhiteSpace(id))
                     return id;
             }
 
             return null;
-        }
-
-        private static string? TryReadFirstIdFromRestList(JsonElement payload)
-        {
-            if (payload.ValueKind == JsonValueKind.Array)
-            {
-                if (payload.GetArrayLength() == 0)
-                    return null;
-                return ReadId(payload[0]);
-            }
-
-            if (payload.ValueKind == JsonValueKind.Object
-                && payload.TryGetProperty("edges", out var edges)
-                && edges.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var edge in edges.EnumerateArray())
-                {
-                    if (edge.ValueKind != JsonValueKind.Object)
-                        continue;
-                    if (!edge.TryGetProperty("node", out var node))
-                        continue;
-
-                    var id = ReadId(node);
-                    if (!string.IsNullOrWhiteSpace(id))
-                        return id;
-                }
-            }
-
-            if (payload.ValueKind == JsonValueKind.Object
-                && payload.TryGetProperty("data", out var dataElement))
-            {
-                if (dataElement.ValueKind == JsonValueKind.Array)
-                {
-                    if (dataElement.GetArrayLength() == 0)
-                        return null;
-                    return ReadId(dataElement[0]);
-                }
-
-                if (dataElement.ValueKind == JsonValueKind.Object
-                    && dataElement.TryGetProperty("data", out var innerData)
-                    && innerData.ValueKind == JsonValueKind.Array)
-                {
-                    if (innerData.GetArrayLength() == 0)
-                        return null;
-                    return ReadId(innerData[0]);
-                }
-            }
-
-            return ReadId(payload);
-        }
-
-        private static string? ReadId(JsonElement element)
-        {
-            if (element.ValueKind != JsonValueKind.Object)
-                return null;
-
-            return element.TryGetProperty("id", out var id) ? id.GetString() : null;
         }
     }
 }
