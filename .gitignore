@@ -427,6 +427,9 @@ FodyWeavers.xsd
 *.msm
 *.msp
 
+# Local database backups
+/backups/
+
 # Development secrets
 appsettings.*.json
 Context

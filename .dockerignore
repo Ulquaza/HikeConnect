@@ -1,6 +1,16 @@
 .git
 .github
 .vs
+.opencode
 **/bin
 **/obj
 **/.DS_Store
+.env
+**/.env
+deploy/twenty/.env
+**/appsettings.Development.json
+backups
+todo.md
+plan.md
+email_example.md
+background_service.md

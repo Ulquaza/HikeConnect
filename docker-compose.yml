@@ -7,6 +7,10 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection}
       JwtSettings__SecretKey: ${JwtSettings__SecretKey}
+      JwtSettings__Issuer: ${JwtSettings__Issuer:-HikeConnect}
+      JwtSettings__Audience: ${JwtSettings__Audience:-HikeConnect.WebApp}
+      JwtSettings__AccessTokenExpirationMinutes: ${JwtSettings__AccessTokenExpirationMinutes:-30}
+      JwtSettings__RefreshTokenExpirationDays: ${JwtSettings__RefreshTokenExpirationDays:-7}
       Cors__AllowedOrigins__0: ${Cors__AllowedOrigins__0}
       Cors__AllowedOrigins__1: ${Cors__AllowedOrigins__1}
       # Twenty CRM — см. .env.example (ключ и имя хоста обязательно проверить под ваш compose Twenty + hike_net)
@@ -42,7 +46,7 @@ services:
       context: .
       dockerfile: HikeConnect.WebApp/Dockerfile
     ports:
-      - "9011:80"
+      - "127.0.0.1:9011:80"
     depends_on:
       - api
     restart: unless-stopped

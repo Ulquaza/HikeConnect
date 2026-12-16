@@ -43,13 +43,6 @@ namespace HikeConnect.Api
             builder.Services.AddApplication(builder.Configuration);
             builder.Services.AddInfrastructure(builder.Configuration);
 
-            //builder.Services.Configure<ForwardedHeadersOptions>(options =>
-            //{
-            //    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-            //    options.KnownNetworks.Clear();
-            //    options.KnownProxies.Clear();
-            //});
-
             var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
 
             builder.Services.AddCors(options =>
@@ -86,8 +79,6 @@ namespace HikeConnect.Api
                 app.UseSwaggerUI();
             }
 
-            app.UseForwardedHeaders();
-            app.UseHttpsRedirection();
             app.UseCors("AllowWebApp");
             app.UseAuthentication();
             app.UseAuthorization();
