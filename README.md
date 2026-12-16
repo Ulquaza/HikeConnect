@@ -276,11 +276,16 @@ WHERE u."NormalizedUserName" = 'ВАШ_ЛОГИН' AND r."NormalizedName" = 'ADM
 Ежедневный бэкап — скрипт `deploy/backup-db.sh`: делает `pg_dump` через контейнер `db`, сжимает в `gzip` в каталог `backups/` в корне проекта и удаляет копии старше `BACKUP_RETENTION_DAYS` дней (по умолчанию 14).
 
 ```bash
+mkdir -p backups
 chmod +x deploy/backup-db.sh
 deploy/backup-db.sh
 ```
 
-Для ежедневного запуска добавьте строку в cron на сервере (например, в 03:00):
+Для ежедневного запуска добавьте строку в cron на сервере (например, в 03:00). Каталог `backups/` должен существовать заранее, иначе cron не сможет открыть файл лога:
+
+```bash
+mkdir -p /home/ulquaza/HikeConnect/backups
+```
 
 ```cron
 0 3 * * * /home/ulquaza/HikeConnect/deploy/backup-db.sh >> /home/ulquaza/HikeConnect/backups/backup.log 2>&1
