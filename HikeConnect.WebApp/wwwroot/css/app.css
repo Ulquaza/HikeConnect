@@ -644,6 +644,10 @@ a:visited {
     background: var(--main-accent-faded-color);
 }
 
+.trip-footer--own {
+    justify-content: center;
+}
+
 .match {
     font-weight: bold;
     color: white;
@@ -1076,16 +1080,20 @@ a:visited {
 }
 
 .view-trip-description,
+.view-trip-requirements,
 .view-trip-compatibility,
 .view-trip-risks,
 .view-trip-members,
-.view-trip-pending {
+.view-trip-pending,
+.view-trip-reviews {
     margin-top: 20px;
     max-width: 100%;
 }
 
 .view-trip-description h2,
+.view-trip-requirements h2,
 .view-trip-risks h2,
+.view-trip-reviews h2,
 .view-trip-members h2,
 .view-trip-pending h2 {
     margin-top: 0;
@@ -1436,6 +1444,12 @@ a:visited {
 }
 
 .user-profile-survey-results {
+    margin-top: 20px;
+    max-width: none;
+}
+
+.user-profile-reviews,
+.user-profile-history {
     margin-top: 20px;
     max-width: none;
 }
@@ -2266,6 +2280,7 @@ a:visited {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    margin-top: 20px;
     max-width: none;
     text-align: left;
 }
@@ -2737,6 +2752,7 @@ a:visited {
 }
 
 .view-trip-map {
+    margin-top: 20px;
     max-width: none;
     text-align: left;
 }
