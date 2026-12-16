@@ -33,12 +33,12 @@
 
             <div class="filter-field">
                 <label for="filterDateFrom">Дата начала с</label>
-                <InputDate TValue="DateTime?" id="filterDateFrom" class="auth-input" @bind="_dateFrom" />
+                <InputDate TValue="DateTime?" id="filterDateFrom" class="auth-input" @bind-Value="_dateFrom" />
             </div>
 
             <div class="filter-field">
                 <label for="filterDateTo">Дата начала по</label>
-                <InputDate TValue="DateTime?" id="filterDateTo" class="auth-input" @bind="_dateTo" />
+                <InputDate TValue="DateTime?" id="filterDateTo" class="auth-input" @bind-Value="_dateTo" />
             </div>
 
             @if (ViewerUserId is not null)
@@ -119,10 +119,7 @@
         foreach (var trip in _trips)
         {
             if (trip.AuthorId == ViewerUserId.Value)
-            {
-                _compatibilityByTripId[trip.Id] = 100;
                 continue;
-            }
 
             try
             {

@@ -100,7 +100,7 @@ else
                 }
 
                 <button type="button" class="auth-button" @onclick="GoToSurvey">
-                    Перепройти опрос
+                    @(_behavioralProfile is null ? "Пройти опрос" : "Перепройти опрос")
                 </button>
             </section>
         }
