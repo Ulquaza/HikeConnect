@@ -53,8 +53,16 @@ namespace HikeConnect.WebApp.Routing
         public static class Review
         {
             public const string Base = "review";
+            public static string ById(Guid id) => $"review/{id}";
             public static string ByUser(Guid userId) => $"review/user/{userId}";
             public static string ByTrip(Guid tripId) => $"review/trip/{tripId}";
+        }
+
+        public static class Admin
+        {
+            public const string Users = "admin/users";
+            public static string UserRole(Guid id) => $"admin/users/{id}/role";
+            public static string DeleteUser(Guid id) => $"admin/users/{id}";
         }
 
         public static class Notification
