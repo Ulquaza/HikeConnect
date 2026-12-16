@@ -1,4 +1,4 @@
-﻿@page "/survey"
+@page "/survey"
 
 @attribute [Authorize]
 
@@ -34,10 +34,13 @@
     else if (_isSubmitted)
     {
         <section class="survey-card survey-result">
-            <h2>Опрос завершен</h2>
-            <p>Спасибо! Твой профиль сохранен и готов для подбора совместимых напарников.</p>
-            <button type="button" class="survey-button survey-button-primary" @onclick="GoToHome">
-                На главную
+            <h2>Опрос завершён</h2>
+            <p>Спасибо! Твой профиль сохранён и готов для подбора совместимых напарников.</p>
+
+            <QualitiesChart Profile="_profile" />
+
+            <button type="button" class="survey-button survey-button-primary" @onclick="GoToCatalog">
+                Перейти в каталог
             </button>
         </section>
     }
@@ -47,7 +50,15 @@
         var selectedOptionCode = GetSelectedOptionCode(question.QuestionCode);
 
         <section class="survey-card">
-            <div class="survey-progress">Вопрос @(_currentQuestionIndex + 1) из @_questions.Count</div>
+            <div class="survey-progress">
+                <div class="survey-progress-head">
+                    <span>Вопрос @(_currentQuestionIndex + 1) из @_questions.Count</span>
+                    <span>@ProgressPercent%</span>
+                </div>
+                <div class="survey-progress-track">
+                    <div class="survey-progress-fill" style="width:@($"{ProgressPercent}%");"></div>
+                </div>
+            </div>
 
             <h2 class="survey-question-text">@question.Text</h2>
 
@@ -186,6 +197,12 @@
     private bool _isLoadingProfile = true;
     private bool _hasExistingProfile;
     private string _statusMessage = string.Empty;
+    private BehavioralProfileDto? _profile;
+
+    private int ProgressPercent =>
+        _questions.Count == 0
+            ? 0
+            : (int)Math.Round((_currentQuestionIndex + 1) * 100d / _questions.Count);
 
     protected override async Task OnInitializedAsync()
     {
@@ -229,9 +246,7 @@
     private async Task SubmitSurveyAsync()
     {
         if (_isSubmitting || _answersByQuestionCode.Count != _questions.Count)
-        {
             return;
-        }
 
         _isSubmitting = true;
         _statusMessage = string.Empty;
@@ -247,37 +262,24 @@
                 .ToList()
         };
 
-        HttpResponseMessage response;
-        if (_hasExistingProfile)
-        {
-            response = await Http.PutAsJsonAsync(ApiRoutes.BehavioralProfile.Survey, request);
-            if (response.StatusCode == HttpStatusCode.NotFound)
-            {
-                _hasExistingProfile = false;
-                response = await Http.PostAsJsonAsync(ApiRoutes.BehavioralProfile.Base, request);
-            }
-        }
-        else
-        {
-            response = await Http.PostAsJsonAsync(ApiRoutes.BehavioralProfile.Base, request);
-        }
+        // Каждый завершённый опрос создаёт новую запись профиля, история сохраняется (Р5, Р6 2.3).
+        var response = await Http.PostAsJsonAsync(ApiRoutes.BehavioralProfile.Base, request);
 
         if (response.IsSuccessStatusCode)
         {
+            _profile = await response.Content.ReadFromJsonAsync<BehavioralProfileDto>();
             _isSubmitted = true;
             _statusMessage = string.Empty;
         }
         else
-        {
             _statusMessage = "Не удалось сохранить ответы. Попробуй еще раз.";
-        }
 
         _isSubmitting = false;
     }
 
-    private void GoToHome()
+    private void GoToCatalog()
     {
-        Nav.NavigateTo("/");
+        Nav.NavigateTo("/trips");
     }
 
     private sealed record SurveyQuestion(string QuestionCode, string Text, IReadOnlyList<SurveyOption> Options);

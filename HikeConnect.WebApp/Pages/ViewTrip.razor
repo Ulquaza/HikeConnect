@@ -1,10 +1,14 @@
-﻿@page "/trip/{id:guid}"
+@page "/trip/{id:guid}"
 
 @attribute [Authorize]
+
+@using System.Net
+@using System.Globalization
 
 @inject JwtAuthStateProvider Auth
 @inject HttpClient Http
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Поход - HikeConnect</PageTitle>
 
@@ -29,7 +33,7 @@ else
 
             <div class="view-trip-hero-content">
                 <h1>@_trip.Name</h1>
-                <p>Старт: @_trip.StartAt.ToString("dd.MM.yyyy")</p>
+                <p>Даты: @_trip.StartAt.ToString("dd.MM.yyyy") — @_trip.EndAt.ToString("dd.MM.yyyy")</p>
             </div>
 
             @if (_isAuthor)
@@ -41,31 +45,54 @@ else
                     @_tripPublishButtonText
                 </button>
             }
+            else if (_myPendingRequestId.HasValue)
+            {
+                <button type="button"
+                        class="view-trip-join-button"
+                        disabled="@_isJoining"
+                        @onclick="CancelRequestAsync">
+                    @(_isJoining ? "Отменяем..." : "Отменить заявку")
+                </button>
+            }
+            else if (_trip.Status != TripStatus.Planned)
+            {
+                <button type="button" class="view-trip-join-button" disabled>
+                    Набор закрыт
+                </button>
+            }
             else
             {
                 <button type="button"
                         class="view-trip-join-button"
-                        disabled="@(_isJoining || (_myPendingRequestId is null && _trip.Status != TripStatus.Planned))"
-                        @onclick="ToggleParticipationAsync">
-                    @if (_isJoining)
-                    {
-                        <span>Отправляем...</span>
-                    }
-                    else if (_myPendingRequestId.HasValue)
-                    {
-                        <span>Отменить заявку</span>
-                    }
-                    else if (_trip.Status != TripStatus.Planned)
-                    {
-                        <span>Набор закрыт</span>
-                    }
-                    else
-                    {
-                        <span>Присоединиться</span>
-                    }
+                        disabled="@_isJoining"
+                        @onclick="OpenJoinForm">
+                    Присоединиться
                 </button>
             }
         </section>
+
+        @if (_joinFormOpen && !_isAuthor)
+        {
+            <section class="card join-form">
+                <h2>Заявка на участие</h2>
+                <label for="joinComment">Комментарий организатору (необязательно)</label>
+                <textarea id="joinComment"
+                          class="auth-input join-textarea"
+                          rows="3"
+                          maxlength="1024"
+                          placeholder="Расскажи о своём опыте или задай вопрос"
+                          @bind="_joinComment"
+                          @bind:event="oninput"></textarea>
+                <div class="join-form-actions">
+                    <button type="button" class="create-trip-button-secondary" @onclick="CloseJoinForm" disabled="@_isJoining">
+                        Отмена
+                    </button>
+                    <button type="button" class="auth-button" @onclick="SubmitJoinAsync" disabled="@_isJoining">
+                        @(_isJoining ? "Отправляем..." : "Отправить заявку")
+                    </button>
+                </div>
+            </section>
+        }
 
         @if (!string.IsNullOrWhiteSpace(_statusMessage))
         {
@@ -77,59 +104,66 @@ else
             <p>@_trip.Description</p>
         </section>
 
+        @if (HasRequirements)
+        {
+            <section class="card view-trip-requirements">
+                <h2>Требования к участникам</h2>
+                <ul class="requirements-list">
+                    @if (!string.IsNullOrWhiteSpace(_trip.RequiredPace))
+                    {
+                        <li>Темп: @PaceLabel(_trip.RequiredPace)</li>
+                    }
+                    @if (_trip.Filters?.ConflictStrategy is string conflict)
+                    {
+                        <li>Поведение в конфликте: @ConflictLabel(conflict)</li>
+                    }
+                    @if (_trip.Filters?.RiskToleranceMin is int riskMin && _trip.Filters?.RiskToleranceMax is int riskMax)
+                    {
+                        <li>Отношение к риску: от @riskMin до @riskMax</li>
+                    }
+                    else if (_trip.Filters?.RiskToleranceMin is int onlyMin)
+                    {
+                        <li>Отношение к риску: от @onlyMin</li>
+                    }
+                    else if (_trip.Filters?.RiskToleranceMax is int onlyMax)
+                    {
+                        <li>Отношение к риску: до @onlyMax</li>
+                    }
+                    @if (_trip.Filters?.DisciplineMin is int disciplineMin)
+                    {
+                        <li>Дисциплина: не ниже @disciplineMin%</li>
+                    }
+                </ul>
+            </section>
+        }
+
+        @if (_trip.Latitude is double mapLatitude && _trip.Longitude is double mapLongitude)
+        {
+            <section class="card view-trip-map">
+                <h2>Точка на карте</h2>
+                <div id="trip-map" class="trip-map"></div>
+            </section>
+        }
+
         @if (!_isAuthor)
         {
-            <section class="view-trip-compatibility">
-                <div class="view-trip-compatibility-circle"
-                     style="--compatibility-percent:@($"{_compatibilityPercentage}%");">
-                    <div class="view-trip-compatibility-inner">
-                        <div class="view-trip-compatibility-value">@_compatibilityPercentage%</div>
-                        <div class="view-trip-compatibility-label">Совместимость</div>
-                    </div>
+            <CompatibilityPanel Percentage="_compatibilityReport?.CompatibilityPercentage"
+                                RiskPoints="_compatibilityReport?.RiskPoints"
+                                MatchPoints="_compatibilityReport?.MatchPoints"
+                                SummaryText="_compatibilityReport?.SummaryText" />
+
+            @if (_myRequestStatus is ParticipationRequestStatus.Pending or ParticipationRequestStatus.Approved)
+            {
+                <div class="view-trip-chat-link">
+                    <a class="auth-button view-trip-chat-button" href="@($"/trip/{_trip.Id}/chat/{_trip.AuthorId}")">
+                        <span>Переписка с организатором</span>
+                        @if (_chatUnread.TryGetValue(_trip.AuthorId, out var organizerUnread) && organizerUnread > 0)
+                        {
+                            <span class="chat-unread-badge">@organizerUnread</span>
+                        }
+                    </a>
                 </div>
-            </section>
-
-            <section class="card view-trip-risks">
-                <h2>Анализ рисков</h2>
-
-                @if (_riskScales.Count == 0 && _matchScales.Count == 0)
-                {
-                    <p class="view-trip-empty">Существенных рисков не выявлено.</p>
-                }
-                else
-                {
-                    @if (_riskScales.Count == 0)
-                    {
-                        <p class="view-trip-empty">Существенных рисков не выявлено.</p>
-                    }
-                    @foreach (var scale in _riskScales)
-                    {
-                        <div class="view-trip-risk-item">
-                            <div class="view-trip-risk-head">
-                                <span>@scale.Title</span>
-                                <span>@scale.Percent%</span>
-                            </div>
-                            <div class="view-trip-risk-track">
-                                <div class="view-trip-risk-fill" style="width:@($"{scale.Percent}%");"></div>
-                            </div>
-                            <p>@scale.Message</p>
-                        </div>
-                    }
-                    @foreach (var scale in _matchScales)
-                    {
-                        <div class="view-trip-risk-item view-trip-risk-item--match">
-                            <div class="view-trip-risk-head">
-                                <span>@scale.Title</span>
-                                <span>@scale.Percent%</span>
-                            </div>
-                            <div class="view-trip-risk-track">
-                                <div class="view-trip-risk-fill view-trip-risk-fill--match" style="width:@($"{scale.Percent}%");"></div>
-                            </div>
-                            <p>@scale.Message</p>
-                        </div>
-                    }
-                }
-            </section>
+            }
         }
 
         <section class="card view-trip-members">
@@ -145,7 +179,7 @@ else
                     {
                         <div class="view-trip-user">
                             <div class="view-trip-avatar-wrap">
-                                <img src="/images/default_avatar.webp"
+                                <img src="@AvatarSrc(participant.AvatarUrl)"
                                      class="view-trip-avatar-image"
                                      alt="@($"Аватар пользователя {participant.DisplayName}")" />
                                 @if (_isAuthor && participant.RequestId != Guid.Empty)
@@ -167,6 +201,17 @@ else
                             {
                                 <a class="view-trip-user-name view-trip-user-link" href="@($"/user/{participant.UserName}")">
                                     @participant.DisplayName
+                                </a>
+                            }
+
+                            @if (_isAuthor && participant.RequestId != Guid.Empty)
+                            {
+                                <a class="view-trip-user-chat" href="@($"/trip/{_trip.Id}/chat/{participant.UserId}")">
+                                    Переписка
+                                    @if (_chatUnread.TryGetValue(participant.UserId, out var participantUnread) && participantUnread > 0)
+                                    {
+                                        <span class="chat-unread-badge">@participantUnread</span>
+                                    }
                                 </a>
                             }
                         </div>
@@ -195,7 +240,7 @@ else
                                             disabled="@_processingRequestIds.Contains(participant.RequestId)"
                                             title="Нажми, чтобы принять заявку"
                                             @onclick="() => ApproveRequestAsync(participant.RequestId)">
-                                        <img src="/images/default_avatar.webp"
+                                        <img src="@AvatarSrc(participant.AvatarUrl)"
                                              class="view-trip-avatar-image view-trip-avatar-image--pending"
                                              alt="@($"Аватар пользователя {participant.DisplayName}")" />
                                     </button>
@@ -217,11 +262,103 @@ else
                                         @participant.DisplayName
                                     </a>
                                 }
+
+                                @if (participant.HasBehavioralProfile == false)
+                                {
+                                    <div class="view-trip-user-hint">Ещё не проходил поведенческий опрос</div>
+                                }
+                                else if (participant.CompatibilityPercentage is int compatibilityPercent)
+                                {
+                                    <div class="view-trip-user-match">@compatibilityPercent% совпадение</div>
+
+                                    @if (!string.IsNullOrWhiteSpace(participant.RiskSummary))
+                                    {
+                                        <div class="view-trip-user-hint">Риски: @participant.RiskSummary</div>
+                                    }
+                                }
+
+                                @if (!string.IsNullOrWhiteSpace(participant.Comment))
+                                {
+                                    <div class="view-trip-user-comment">@participant.Comment</div>
+                                }
+
+                                <a class="view-trip-user-chat" href="@($"/trip/{_trip.Id}/chat/{participant.UserId}")">
+                                    Переписка
+                                    @if (_chatUnread.TryGetValue(participant.UserId, out var chatUnread) && chatUnread > 0)
+                                    {
+                                        <span class="chat-unread-badge">@chatUnread</span>
+                                    }
+                                </a>
                             </div>
                         }
                     }
                 </div>
             </section>
+        }
+
+        <section class="card view-trip-reviews">
+            <h2>Отзывы об организаторе</h2>
+
+            @if (_organizerReviews is null || _organizerReviews.ReviewsCount == 0)
+            {
+                <p class="view-trip-empty">Пока нет отзывов.</p>
+            }
+            else
+            {
+                <div class="reviews-summary">
+                    <span class="rating-badge">
+                        <StarIcon Filled="true" Size="18" />
+                        <span>@FormatRating(_organizerReviews.AverageRating)</span>
+                    </span>
+                    <span class="reviews-count">@_organizerReviews.ReviewsCount @ReviewsWord(_organizerReviews.ReviewsCount)</span>
+                </div>
+
+                <div class="reviews-list">
+                    @foreach (var review in _organizerReviews.Reviews)
+                    {
+                        <ReviewCard Review="review" />
+                    }
+                </div>
+            }
+        </section>
+
+        @if (CanReview)
+        {
+            <section class="card review-form">
+                <h2>Оставить отзыв об организаторе</h2>
+                <p class="review-form-hint">Поход завершён. Отзыв нельзя изменить или удалить после отправки.</p>
+
+                <div class="review-form-emotions">
+                    <button type="button"
+                            class="emotion-button @(_reviewEmotion == ReviewEmotion.Like ? "emotion-button--selected" : string.Empty)"
+                            @onclick="() => _reviewEmotion = ReviewEmotion.Like">
+                        👍 Понравилось
+                    </button>
+                    <button type="button"
+                            class="emotion-button @(_reviewEmotion == ReviewEmotion.Dislike ? "emotion-button--selected" : string.Empty)"
+                            @onclick="() => _reviewEmotion = ReviewEmotion.Dislike">
+                        👎 Не понравилось
+                    </button>
+                </div>
+
+                <label for="reviewAdequacy">Адекватность: @_reviewAdequacy / 5</label>
+                <input id="reviewAdequacy" type="range" min="1" max="5" step="1" @bind="_reviewAdequacy" />
+
+                <label for="reviewStress">Стрессоустойчивость: @_reviewStress / 5</label>
+                <input id="reviewStress" type="range" min="1" max="5" step="1" @bind="_reviewStress" />
+
+                <label for="reviewComment">Комментарий</label>
+                <textarea id="reviewComment" class="auth-input" rows="3" maxlength="1024" @bind="_reviewComment"></textarea>
+
+                <button type="button" class="auth-button" @onclick="SubmitReviewAsync" disabled="@_isSubmittingReview">
+                    @(_isSubmittingReview ? "Отправляем..." : "Отправить отзыв")
+                </button>
+            </section>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_reviewMessage))
+        {
+            <p class="view-trip-status">@_reviewMessage</p>
         }
     </div>
 }
@@ -229,33 +366,68 @@ else
 @code {
     [Parameter] public Guid Id { get; set; }
 
-    private Trip? _trip;
+    private static readonly CultureInfo RuCulture = CultureInfo.GetCultureInfo("ru-RU");
+
+    private TripDto? _trip;
     private CompatibilityReport? _compatibilityReport;
-    private int _compatibilityPercentage;
+    private ReviewSummaryDto? _organizerReviews;
     private bool _isLoading = true;
+    private Guid? _mapTripId;
     private bool _isJoining;
     private bool _isTripStatusChanging;
     private bool _isAuthor;
     private Guid? _myPendingRequestId;
+    private ParticipationRequestStatus? _myRequestStatus;
     private string _statusMessage = string.Empty;
     private string _tripPublishButtonText = "Закрыть набор";
+
+    private bool _joinFormOpen;
+    private string _joinComment = string.Empty;
+
+    private ReviewEmotion _reviewEmotion = ReviewEmotion.Like;
+    private int _reviewAdequacy = 5;
+    private int _reviewStress = 5;
+    private string _reviewComment = string.Empty;
+    private bool _isSubmittingReview;
+    private string _reviewMessage = string.Empty;
+
     private readonly List<TripParticipantViewModel> _approvedParticipants = [];
     private readonly List<TripParticipantViewModel> _pendingParticipants = [];
-    private readonly List<RiskScaleViewModel> _riskScales = [];
-    private readonly List<RiskScaleViewModel> _matchScales = [];
     private readonly HashSet<Guid> _processingRequestIds = [];
+    private readonly Dictionary<Guid, int> _chatUnread = new();
+
+    private bool HasRequirements =>
+        _trip is not null &&
+        (!string.IsNullOrWhiteSpace(_trip.RequiredPace) ||
+         (_trip.Filters is { } filters &&
+          (filters.ConflictStrategy is not null ||
+           filters.RiskToleranceMin is not null ||
+           filters.RiskToleranceMax is not null ||
+           filters.DisciplineMin is not null)));
+
+    private bool CanReview =>
+        !_isAuthor &&
+        _trip is not null &&
+        _trip.Status == TripStatus.Completed &&
+        _myRequestStatus == ParticipationRequestStatus.Approved &&
+        _organizerReviews is not null &&
+        _organizerReviews.Reviews.All(review => !(review.TripId == _trip.Id && review.AuthorId == Auth.UserId));
 
     protected override async Task OnParametersSetAsync()
     {
         _isLoading = true;
         _statusMessage = string.Empty;
+        _reviewMessage = string.Empty;
         _approvedParticipants.Clear();
         _pendingParticipants.Clear();
         _myPendingRequestId = null;
-        _riskScales.Clear();
-        _matchScales.Clear();
+        _myRequestStatus = null;
         _compatibilityReport = null;
-        _compatibilityPercentage = 0;
+        _organizerReviews = null;
+        _joinFormOpen = false;
+        _joinComment = string.Empty;
+        _chatUnread.Clear();
+        _mapTripId = null;
 
         await LoadTripAsync();
 
@@ -264,67 +436,156 @@ else
             _isAuthor = _trip.AuthorId == Auth.UserId;
             SyncTripActionButtonText();
             await LoadParticipationRequestsAsync();
+            await LoadReviewsAsync();
+            await LoadUnreadAsync();
 
             if (!_isAuthor)
-            {
                 await EnsureCompatibilityReportAsync();
-            }
         }
 
         _isLoading = false;
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_isLoading || _trip is null)
+            return;
+
+        if (_trip.Latitude is not double latitude || _trip.Longitude is not double longitude)
+            return;
+
+        if (_mapTripId == _trip.Id)
+            return;
+
+        _mapTripId = _trip.Id;
+
+        try
+        {
+            await JS.InvokeVoidAsync("hikeConnectMaps.show", "trip-map", latitude, longitude, false, null);
+        }
+        catch (JSException)
+        {
+            // Карта не загрузилась — блок остаётся пустым, страница работает.
+        }
+        catch (JSDisconnectedException)
+        {
+            // Страница уже закрыта.
+        }
+    }
+
     private async Task LoadTripAsync()
     {
-        _trip = await Http.GetFromJsonAsync<Trip>($"{ApiRoutes.Trip.ById}{Id}");
+        _trip = await Http.GetFromJsonAsync<TripDto>($"{ApiRoutes.Trip.ById}{Id}");
     }
 
     private async Task LoadParticipationRequestsAsync()
     {
         if (_trip is null)
-        {
             return;
-        }
 
         _approvedParticipants.Clear();
         _pendingParticipants.Clear();
         _myPendingRequestId = null;
+        _myRequestStatus = null;
 
         var requests = await Http.GetFromJsonAsync<List<ParticipationRequestDto>>($"{ApiRoutes.ParticipationRequest.ByTripId}{_trip.Id}") ?? [];
-        var authorDisplayName = !string.IsNullOrWhiteSpace(_trip.Author?.FullName)
-            ? _trip.Author.FullName
-            : !string.IsNullOrWhiteSpace(_trip.Author?.UserName)
-                ? _trip.Author.UserName
+        var authorDisplayName = !string.IsNullOrWhiteSpace(_trip.AuthorFullName)
+            ? _trip.AuthorFullName
+            : !string.IsNullOrWhiteSpace(_trip.AuthorUserName)
+                ? _trip.AuthorUserName
                 : "Организатор";
 
-        _approvedParticipants.Add(new TripParticipantViewModel(Guid.Empty, authorDisplayName, _trip.Author?.UserName));
+        _approvedParticipants.Add(new TripParticipantViewModel(
+            Guid.Empty,
+            _trip.AuthorId,
+            authorDisplayName,
+            _trip.AuthorUserName,
+            _trip.AuthorAvatarUrl));
 
         foreach (var request in requests)
         {
             if (request.UserId == Guid.Empty)
-            {
                 continue;
-            }
 
             var displayName = ResolveDisplayName(request);
 
+            if (request.UserId == Auth.UserId)
+            {
+                _myRequestStatus = request.Status;
+                if (request.Status == ParticipationRequestStatus.Pending)
+                    _myPendingRequestId = request.Id;
+            }
+
             if (request.Status == ParticipationRequestStatus.Approved)
             {
-                _approvedParticipants.Add(new TripParticipantViewModel(request.Id, displayName, request.UserName));
+                _approvedParticipants.Add(new TripParticipantViewModel(
+                    request.Id,
+                    request.UserId,
+                    displayName,
+                    request.UserName,
+                    request.UserAvatarUrl));
             }
-            else if (request.Status == ParticipationRequestStatus.Pending)
+            else if (request.Status == ParticipationRequestStatus.Pending && _isAuthor)
             {
-                if (_isAuthor)
-                {
-                    _pendingParticipants.Add(new TripParticipantViewModel(request.Id, displayName, request.UserName));
-                }
-
-                if (request.UserId == Auth.UserId)
-                {
-                    _myPendingRequestId = request.Id;
-                }
+                _pendingParticipants.Add(new TripParticipantViewModel(
+                    request.Id,
+                    request.UserId,
+                    displayName,
+                    request.UserName,
+                    request.UserAvatarUrl,
+                    request.HasBehavioralProfile,
+                    request.CompatibilityPercentage,
+                    BuildRiskSummary(request.RiskPoints),
+                    request.ApplicantComment));
             }
         }
+    }
+
+    private async Task LoadReviewsAsync()
+    {
+        if (_trip is null)
+            return;
+
+        var response = await Http.GetAsync(ApiRoutes.Review.ByUser(_trip.AuthorId));
+        if (!response.IsSuccessStatusCode)
+        {
+            _organizerReviews = null;
+            return;
+        }
+
+        _organizerReviews = await response.Content.ReadFromJsonAsync<ReviewSummaryDto>();
+    }
+
+    private async Task LoadUnreadAsync()
+    {
+        if (_trip is null)
+            return;
+
+        var response = await Http.GetAsync(ApiRoutes.Chat.Unread(_trip.Id));
+        if (!response.IsSuccessStatusCode)
+            return;
+
+        var items = await response.Content.ReadFromJsonAsync<List<ChatUnreadDto>>() ?? [];
+        _chatUnread.Clear();
+        foreach (var item in items)
+        {
+            _chatUnread[item.UserId] = item.Count;
+        }
+    }
+
+    private static string? BuildRiskSummary(IReadOnlyList<CompatibilityPoint>? riskPoints)
+    {
+        if (riskPoints is null || riskPoints.Count == 0)
+            return null;
+
+        var labels = riskPoints
+            .OrderByDescending(point => point.Weight)
+            .Select(point => string.IsNullOrWhiteSpace(point.Label) ? point.Code : point.Label!)
+            .Where(label => !string.IsNullOrWhiteSpace(label))
+            .Take(2)
+            .ToList();
+
+        return labels.Count == 0 ? null : string.Join(", ", labels);
     }
 
     private void SyncTripActionButtonText()
@@ -343,96 +604,82 @@ else
     private async Task EnsureCompatibilityReportAsync()
     {
         if (_trip is null)
+            return;
+
+        var postResponse = await Http.PostAsync($"{ApiRoutes.CompatibilityReport.Base}/{_trip.AuthorId}", content: null);
+        if (postResponse.IsSuccessStatusCode)
         {
+            _compatibilityReport = await postResponse.Content.ReadFromJsonAsync<CompatibilityReport>();
             return;
         }
 
-        var response = await Http.PostAsync($"{ApiRoutes.CompatibilityReport.Base}/{_trip.AuthorId}", content: null);
-        if (response.IsSuccessStatusCode)
-        {
-            _compatibilityReport = await response.Content.ReadFromJsonAsync<CompatibilityReport>();
-        }
-
-        if (_compatibilityReport is null)
-        {
-            _compatibilityReport = await Http.GetFromJsonAsync<CompatibilityReport>($"{ApiRoutes.CompatibilityReport.ByTargetId}{_trip.AuthorId}");
-        }
-
-        if (_compatibilityReport is null)
-        {
+        // Отчёт не создаётся, если у кого-то нет поведенческого профиля — это не ошибка страницы.
+        var getResponse = await Http.GetAsync($"{ApiRoutes.CompatibilityReport.ByTargetId}{_trip.AuthorId}");
+        if (!getResponse.IsSuccessStatusCode)
             return;
-        }
 
-        _compatibilityPercentage = Math.Clamp(_compatibilityReport.CompatibilityPercentage, 0, 100);
-
-        var riskPoints = _compatibilityReport.RiskPoints?.ToList() ?? [];
-        var matchPoints = _compatibilityReport.MatchPoints?.ToList() ?? [];
-
-        var allWeights = riskPoints.Select(p => p.Weight).Concat(matchPoints.Select(p => p.Weight)).ToList();
-        if (allWeights.Count == 0)
-        {
-            return;
-        }
-
-        var maxWeight = Math.Max(1, allWeights.Max());
-
-        foreach (var point in riskPoints)
-        {
-            var percent = Math.Clamp((int)Math.Round(point.Weight * 100d / maxWeight), 5, 100);
-            _riskScales.Add(new RiskScaleViewModel(
-                Title: ResolvePointTitle(point),
-                Message: point.Message,
-                Percent: percent));
-        }
-
-        foreach (var point in matchPoints)
-        {
-            var percent = Math.Clamp((int)Math.Round(point.Weight * 100d / maxWeight), 5, 100);
-            _matchScales.Add(new RiskScaleViewModel(
-                Title: ResolvePointTitle(point),
-                Message: point.Message,
-                Percent: percent));
-        }
+        _compatibilityReport = await getResponse.Content.ReadFromJsonAsync<CompatibilityReport>();
     }
 
-    private async Task ToggleParticipationAsync()
+    private void OpenJoinForm()
+    {
+        if (_trip is null)
+            return;
+
+        _joinFormOpen = true;
+        _joinComment = string.Empty;
+        _statusMessage = string.Empty;
+    }
+
+    private void CloseJoinForm()
+    {
+        _joinFormOpen = false;
+    }
+
+    private async Task SubmitJoinAsync()
     {
         if (_trip is null || _isJoining)
-        {
             return;
-        }
-
-        if (_myPendingRequestId is null && _trip.Status != TripStatus.Planned)
-        {
-            _statusMessage = "Набор в группу закрыт.";
-            return;
-        }
 
         _isJoining = true;
         _statusMessage = string.Empty;
 
-        if (_myPendingRequestId.HasValue)
+        var comment = string.IsNullOrWhiteSpace(_joinComment) ? null : _joinComment.Trim();
+        var response = await Http.PostAsJsonAsync(
+            $"{ApiRoutes.ParticipationRequest.ById}{_trip.Id}",
+            new CreateParticipationRequestRequest { ApplicantComment = comment });
+
+        if (response.IsSuccessStatusCode)
         {
-            var cancelResponse = await Http.PatchAsync(ApiRoutes.ParticipationRequest.Cancel(_myPendingRequestId.Value), content: null);
-            _statusMessage = cancelResponse.IsSuccessStatusCode
-                ? "Заявка отменена."
-                : "Не удалось отменить заявку.";
+            var createdOrExistingRequest = await response.Content.ReadFromJsonAsync<ParticipationRequestDto>();
+            _statusMessage = createdOrExistingRequest?.Status switch
+            {
+                ParticipationRequestStatus.Rejected => "Организатор ранее отклонил твою заявку для этого похода.",
+                ParticipationRequestStatus.Canceled => "Заявка ранее отменена. Повторно подать заявку на этот поход нельзя.",
+                _ => "Заявка отправлена организатору."
+            };
+            _joinFormOpen = false;
         }
         else
-        {
-            var joinResponse = await Http.PostAsync($"{ApiRoutes.ParticipationRequest.ById}{_trip.Id}", content: null);
-            if (joinResponse.IsSuccessStatusCode)
-            {
-                var createdOrExistingRequest = await joinResponse.Content.ReadFromJsonAsync<ParticipationRequestDto>();
-                _statusMessage = createdOrExistingRequest?.Status == ParticipationRequestStatus.Rejected
-                    ? "Организатор ранее отклонил вашу заявку для этого похода."
-                    : "Заявка отправлена организатору.";
-            }
-            else
-            {
-                _statusMessage = "Не удалось отправить заявку. Возможно, она уже существует.";
-            }
-        }
+            _statusMessage = "Не удалось отправить заявку. Возможно, она уже существует.";
+
+        await LoadParticipationRequestsAsync();
+
+        _isJoining = false;
+    }
+
+    private async Task CancelRequestAsync()
+    {
+        if (_myPendingRequestId is null || _isJoining)
+            return;
+
+        _isJoining = true;
+        _statusMessage = string.Empty;
+
+        var cancelResponse = await Http.PatchAsync(ApiRoutes.ParticipationRequest.Cancel(_myPendingRequestId.Value), content: null);
+        _statusMessage = cancelResponse.IsSuccessStatusCode
+            ? "Заявка отменена."
+            : "Не удалось отменить заявку.";
 
         await LoadParticipationRequestsAsync();
 
@@ -442,9 +689,7 @@ else
     private async Task ToggleTripPublishStateAsync()
     {
         if (_trip is null || _isTripStatusChanging)
-        {
             return;
-        }
 
         _isTripStatusChanging = true;
         _statusMessage = string.Empty;
@@ -457,19 +702,15 @@ else
         var response = await Http.PatchAsync(route, content: null);
         if (response.IsSuccessStatusCode)
         {
-            var updatedTrip = await response.Content.ReadFromJsonAsync<Trip>();
+            var updatedTrip = await response.Content.ReadFromJsonAsync<TripDto>();
             if (updatedTrip is not null)
-            {
                 _trip = updatedTrip;
-            }
 
             SyncTripActionButtonText();
             _statusMessage = isClosed ? "Набор открыт." : "Набор закрыт.";
         }
         else
-        {
             _statusMessage = "Не удалось обновить статус набора.";
-        }
 
         _isTripStatusChanging = false;
     }
@@ -477,9 +718,7 @@ else
     private async Task ApproveRequestAsync(Guid requestId)
     {
         if (!_processingRequestIds.Add(requestId))
-        {
             return;
-        }
 
         _statusMessage = string.Empty;
         var response = await Http.PatchAsync(ApiRoutes.ParticipationRequest.Approve(requestId), content: null);
@@ -495,13 +734,18 @@ else
             }
             else if (approvedRequest is not null)
             {
-                _approvedParticipants.Add(new TripParticipantViewModel(requestId, ResolveDisplayName(approvedRequest), approvedRequest.UserName));
+                _approvedParticipants.Add(new TripParticipantViewModel(
+                    requestId,
+                    approvedRequest.UserId,
+                    ResolveDisplayName(approvedRequest),
+                    approvedRequest.UserName,
+                    approvedRequest.UserAvatarUrl));
             }
+
+            await LoadUnreadAsync();
         }
         else
-        {
             _statusMessage = "Не удалось принять заявку.";
-        }
 
         _processingRequestIds.Remove(requestId);
     }
@@ -509,9 +753,7 @@ else
     private async Task RejectRequestAsync(Guid requestId)
     {
         if (!_processingRequestIds.Add(requestId))
-        {
             return;
-        }
 
         _statusMessage = string.Empty;
         var response = await Http.PatchAsync(ApiRoutes.ParticipationRequest.Reject(requestId), content: null);
@@ -521,54 +763,99 @@ else
             _approvedParticipants.RemoveAll(item => item.RequestId == requestId);
 
             if (_myPendingRequestId == requestId)
-            {
                 _myPendingRequestId = null;
-            }
         }
         else
-        {
             _statusMessage = "Не удалось отклонить заявку.";
-        }
 
         _processingRequestIds.Remove(requestId);
+    }
+
+    private async Task SubmitReviewAsync()
+    {
+        if (_trip is null || _isSubmittingReview)
+            return;
+
+        _isSubmittingReview = true;
+        _reviewMessage = string.Empty;
+
+        var response = await Http.PostAsJsonAsync(ApiRoutes.Review.Base, new CreateReviewRequest
+        {
+            TripId = _trip.Id,
+            Emotion = _reviewEmotion,
+            AdequacyRating = _reviewAdequacy,
+            StressResistance = _reviewStress,
+            Comment = string.IsNullOrWhiteSpace(_reviewComment) ? null : _reviewComment.Trim()
+        });
+
+        if (response.IsSuccessStatusCode)
+        {
+            _reviewMessage = "Спасибо за отзыв!";
+            _reviewComment = string.Empty;
+            _reviewEmotion = ReviewEmotion.Like;
+            _reviewAdequacy = 5;
+            _reviewStress = 5;
+            await LoadReviewsAsync();
+        }
+        else if (response.StatusCode == HttpStatusCode.Conflict)
+        {
+            _reviewMessage = "Отзыв по этому походу уже оставлен или поход ещё не завершён.";
+            await LoadReviewsAsync();
+        }
+        else
+            _reviewMessage = "Не удалось отправить отзыв.";
+
+        _isSubmittingReview = false;
     }
 
     private static string ResolveDisplayName(ParticipationRequestDto? request)
     {
         if (!string.IsNullOrWhiteSpace(request?.UserFullName))
-        {
             return request.UserFullName;
-        }
 
         if (!string.IsNullOrWhiteSpace(request?.UserName))
-        {
             return request.UserName;
-        }
 
         return "Участник";
     }
 
-    private static string ResolvePointTitle(CompatibilityPoint point)
-    {
-        if (!string.IsNullOrWhiteSpace(point.Label))
-        {
-            return point.Label;
-        }
+    private static string AvatarSrc(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? "/images/default_avatar.webp" : url;
 
-        return HumanizeCode(point.Code);
+    private static string FormatRating(double? value) =>
+        value.HasValue ? value.Value.ToString("F2", RuCulture) : "—";
+
+    private static string ReviewsWord(int count)
+    {
+        var mod100 = count % 100;
+        var mod10 = count % 10;
+
+        if (mod100 is >= 11 and <= 14)
+            return "отзывов";
+
+        return mod10 switch
+        {
+            1 => "отзыв",
+            2 or 3 or 4 => "отзыва",
+            _ => "отзывов"
+        };
     }
 
-    private static string HumanizeCode(string? code)
+    private static string PaceLabel(string? key) => key?.ToLowerInvariant() switch
     {
-        if (string.IsNullOrWhiteSpace(code))
-        {
-            return "Параметр";
-        }
+        "pace_comfort" => "Комфортный",
+        "pace_balanced" => "Сбалансированный",
+        "pace_sport" => "Спортивный",
+        _ => key ?? string.Empty
+    };
 
-        return code.Replace('_', ' ');
-    }
+    private static string ConflictLabel(string? key) => key?.ToLowerInvariant() switch
+    {
+        "conflict_compromise" => "Компромиссный диалог",
+        "conflict_direct" => "Прямой диалог",
+        "conflict_avoid" => "Избегание конфликтов",
+        _ => key ?? string.Empty
+    };
 
-    private sealed record TripParticipantViewModel(Guid RequestId, string DisplayName, string? UserName);
-    private sealed record RiskScaleViewModel(string Title, string Message, int Percent);
-
+    private sealed record TripParticipantViewModel(Guid RequestId, Guid UserId, string DisplayName, string? UserName, string? AvatarUrl, bool? HasBehavioralProfile = null, int? CompatibilityPercentage = null, string? RiskSummary = null, string? Comment = null);
 }

@@ -7,8 +7,6 @@ namespace HikeConnect.Core.Interfaces
     /// </summary>
     public interface ICrmClient
     {
-        Task<CrmOperationResult> UpsertBehavioralLeadAsync(
-            CrmBehavioralLeadSyncRequest request,
-            CancellationToken cancellationToken = default);
+        Task<CrmOperationResult> UpsertBehavioralLeadAsync(CrmBehavioralLeadSyncRequest request, CancellationToken cancellationToken = default);
     }
 }

@@ -1,6 +1,5 @@
 using HikeConnect.Api.Extensions;
 using HikeConnect.Core.Dtos;
-using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,9 +22,7 @@ namespace HikeConnect.Api.Controllers
         public async Task<IActionResult> Create([FromBody] BehavioralSurveySubmissionRequest request, CancellationToken cancellationToken)
         {
             if (!User.TryGetUserId(out var authorId))
-            {
                 return Unauthorized();
-            }
 
             var profile = await _behavioralProfileService.CreateAsync(request, authorId, cancellationToken);
             return profile is null
@@ -33,19 +30,15 @@ namespace HikeConnect.Api.Controllers
                 : Ok(profile);
         }
 
-        /// <summary>Повторное прохождение опроса: обновление агрегированного профиля без смены Id.</summary>
-        [HttpPut("survey")]
-        public async Task<IActionResult> UpdateFromSurvey([FromBody] BehavioralSurveySubmissionRequest request, CancellationToken cancellationToken)
+        /// <summary>История прохождений опроса текущего пользователя (Р1 4.2, Р5: история сохраняется).</summary>
+        [HttpGet("me/history")]
+        public async Task<IActionResult> GetMyHistory(CancellationToken cancellationToken)
         {
             if (!User.TryGetUserId(out var authorId))
-            {
                 return Unauthorized();
-            }
 
-            var profile = await _behavioralProfileService.UpdateFromSurveyAsync(request, authorId, cancellationToken);
-            return profile is null
-                ? NotFound()
-                : Ok(profile);
+            var history = await _behavioralProfileService.GetHistoryAsync(authorId, cancellationToken);
+            return Ok(history);
         }
 
         [Authorize(Roles = "Admin")]
@@ -61,9 +54,7 @@ namespace HikeConnect.Api.Controllers
         public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
         {
             if (!User.TryGetUserId(out var authorId))
-            {
                 return Unauthorized();
-            }
 
             var profile = await _behavioralProfileService.GetByUserIdAsync(authorId, cancellationToken);
             return profile is null
@@ -89,31 +80,12 @@ namespace HikeConnect.Api.Controllers
                 : Ok(profile);
         }
 
-        [HttpPut]
-        public async Task<IActionResult> Update([FromBody] BehavioralProfile profile, CancellationToken cancellationToken)
-        {
-            if (!User.TryGetUserId(out var authorId))
-            {
-                return Unauthorized();
-            }
-
-            var updatedProfile = await _behavioralProfileService.UpdateAsync(profile, authorId, cancellationToken);
-            return updatedProfile is null
-                ? NotFound()
-                : Ok(updatedProfile);
-        }
-        
         [Authorize(Roles = "Admin")]
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
         {
-            if (!User.TryGetUserId(out var authorId))
-            {
-                return Unauthorized();
-            }
-
             await _behavioralProfileService.DeleteAsync(id, cancellationToken);
-            return Ok();
+            return NoContent();
         }
     }
 }
