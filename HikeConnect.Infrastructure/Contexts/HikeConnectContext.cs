@@ -14,6 +14,7 @@ namespace HikeConnect.Infrastructure.Contexts
         public DbSet<Review> Reviews { get; set; }
         public DbSet<Notification> Notifications { get; set; }
         public DbSet<Message> Messages { get; set; }
+        public DbSet<CrmOutboxMessage> CrmOutboxMessages { get; set; }
         public DbSet<Trip> Trips { get; set; }
 
         public HikeConnectContext(DbContextOptions<HikeConnectContext> options) : base(options)
@@ -26,6 +27,7 @@ namespace HikeConnect.Infrastructure.Contexts
 
             builder.ApplyConfiguration(new BehavioralProfileConfiguration());
             builder.ApplyConfiguration(new CompatibilityReportConfiguration());
+            builder.ApplyConfiguration(new CrmOutboxMessageConfiguration());
             builder.ApplyConfiguration(new MessageConfiguration());
             builder.ApplyConfiguration(new NotificationConfiguration());
             builder.ApplyConfiguration(new ParticipationRequestConfiguration());

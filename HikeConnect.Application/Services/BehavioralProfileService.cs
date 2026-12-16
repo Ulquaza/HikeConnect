@@ -9,16 +9,14 @@ namespace HikeConnect.Application.Services
     {
         private readonly IBehavioralProfileRepository _behavioralProfileRepository;
         private readonly IMatchingService _matchingService;
-        private readonly IAuthService _authService;
-        private readonly ICrmSyncService _crmSyncService;
+        private readonly ICrmOutboxService _crmOutboxService;
         private readonly ILogger<BehavioralProfileService> _logger;
 
-        public BehavioralProfileService(IBehavioralProfileRepository behavioralProfileRepository, IMatchingService matchingService, IAuthService authService, ICrmSyncService crmSyncService, ILogger<BehavioralProfileService> logger)
+        public BehavioralProfileService(IBehavioralProfileRepository behavioralProfileRepository, IMatchingService matchingService, ICrmOutboxService crmOutboxService, ILogger<BehavioralProfileService> logger)
         {
             _behavioralProfileRepository = behavioralProfileRepository;
             _matchingService = matchingService;
-            _authService = authService;
-            _crmSyncService = crmSyncService;
+            _crmOutboxService = crmOutboxService;
             _logger = logger;
         }
 
@@ -31,8 +29,9 @@ namespace HikeConnect.Application.Services
             // Каждый завершённый опрос — новая запись, предыдущие остаются в истории (Р6 2.3, Р8 3.1).
             var normalizedProfile = _matchingService.BuildBehavioralProfile(request);
             var saved = await _behavioralProfileRepository.AddAsync(normalizedProfile, cancellationToken);
+
             if (saved is not null)
-                await TrySyncBehavioralProfileToCrmAsync(saved, userId, cancellationToken).ConfigureAwait(false);
+                await TryEnqueueCrmSyncAsync(saved, userId, cancellationToken).ConfigureAwait(false);
 
             return MapToDto(saved);
         }
@@ -82,44 +81,15 @@ namespace HikeConnect.Application.Services
             return MapToDto(profile);
         }
 
-        private async Task TrySyncBehavioralProfileToCrmAsync(BehavioralProfile profile, Guid userId, CancellationToken cancellationToken)
+        /// <summary>
+        /// Снимок профиля уходит в Twenty асинхронно через outbox (Р6 сообщение 12):
+        /// запрос не ждёт внешнюю систему, доставка и повторы выполняются фоновым воркером.
+        /// </summary>
+        private async Task TryEnqueueCrmSyncAsync(BehavioralProfile profile, Guid userId, CancellationToken cancellationToken)
         {
             try
             {
-                var user = await _authService.GetUserByIdAsync(userId).ConfigureAwait(false);
-                if (user is null)
-                {
-                    _logger.LogWarning("CRM sync skipped for behavioral profile: user {UserId} not found.", userId);
-                    return;
-                }
-
-                var email = user.Email?.Trim();
-                if (string.IsNullOrEmpty(email))
-                {
-                    _logger.LogWarning("CRM sync skipped for behavioral profile: user {UserId} has no email.", userId);
-                    return;
-                }
-
-                var fullName = string.IsNullOrWhiteSpace(user.FullName)
-                    ? user.UserName ?? string.Empty
-                    : user.FullName.Trim();
-
-                var syncRequest = new CrmBehavioralLeadSyncRequest
-                {
-                    SourceUserId = userId,
-                    SourceProfileId = profile.Id,
-                    Email = email,
-                    FullName = fullName,
-                    RiskTolerance = profile.RiskTolerance,
-                    PacingStyle = profile.PacingStyle,
-                    DisciplineLevel = profile.DisciplineLevel,
-                    ConflictStrategy = profile.ConflictStrategy,
-                    ProfileUpdatedAt = profile.LastUpdatedAt,
-                };
-
-                var result = await _crmSyncService.SyncBehavioralProfileAsync(syncRequest, cancellationToken).ConfigureAwait(false);
-                if (!result.Success)
-                    _logger.LogWarning("CRM sync failed for behavioral profile: {Message}", result.ErrorMessage);
+                await _crmOutboxService.EnqueueProfileAsync(userId, profile.Id, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -127,7 +97,7 @@ namespace HikeConnect.Application.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "CRM sync threw for behavioral profile (user {UserId}).", userId);
+                _logger.LogError(ex, "Failed to enqueue CRM sync for behavioral profile (user {UserId}).", userId);
             }
         }
 
@@ -144,9 +114,8 @@ namespace HikeConnect.Application.Services
                 PacingStyle = profile.PacingStyle,
                 DisciplineLevel = profile.DisciplineLevel,
                 ConflictStrategy = profile.ConflictStrategy,
-                LastUpdatedAt = profile.LastUpdatedAt,
+                LastUpdatedAt = profile.LastUpdatedAt
             };
         }
-
     }
 }
