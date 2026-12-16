@@ -13,6 +13,7 @@ namespace HikeConnect.Application.Configurations
 
             services.AddScoped<ITokenService, JwtTokenService>();
             services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<IAdminService, AdminService>();
             services.AddScoped<IMatchingService, MatchingService>();
             services.AddScoped<IBehavioralProfileService, BehavioralProfileService>();
             services.AddScoped<ICompatibilityReportService, CompatibilityReportService>();
@@ -20,6 +21,8 @@ namespace HikeConnect.Application.Configurations
             services.AddScoped<IReviewService, ReviewService>();
             services.AddScoped<INotificationService, NotificationService>();
             services.AddScoped<IChatService, ChatService>();
+            services.AddScoped<ICrmOutboxService, CrmOutboxService>();
+            services.AddScoped<IReminderService, ReminderService>();
             services.AddScoped<ITripService, TripService>();
         }
     }
