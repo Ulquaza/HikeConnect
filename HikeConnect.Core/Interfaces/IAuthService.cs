@@ -12,6 +12,6 @@ namespace HikeConnect.Core.Interfaces
 
         Task<User?> GetUserByIdAsync(Guid id);
         Task<User?> GetUserByUserNameAsync(string userName);
-        Task<User?> UpdateProfileAsync(Guid userId, UpdateUserProfileRequest request);
+        Task<User?> UpdateBioAsync(Guid userId, string? bio);
     }
 }

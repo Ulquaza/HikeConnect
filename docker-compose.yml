@@ -17,19 +17,6 @@ services:
       Crm__Twenty__ObjectPluralName: ${Crm__Twenty__ObjectPluralName:-behavioralleads}
       Crm__Twenty__CreateInputTypeName: ${Crm__Twenty__CreateInputTypeName:-BehavioralLeadCreateInput}
       Crm__Twenty__CreateManyMutationName: ${Crm__Twenty__CreateManyMutationName:-}
-      # SMTP (Email-уведомления) — см. .env.example
-      Smtp__Enabled: ${Smtp__Enabled:-false}
-      Smtp__Host: ${Smtp__Host:-}
-      Smtp__Port: ${Smtp__Port:-587}
-      Smtp__FromEmail: ${Smtp__FromEmail:-}
-      Smtp__FromName: ${Smtp__FromName:-HikeConnect}
-      Smtp__UserName: ${Smtp__UserName:-}
-      Smtp__Password: ${Smtp__Password:-}
-      Smtp__EnableSsl: ${Smtp__EnableSsl:-true}
-      # Bootstrap-администратор — см. .env.example
-      Admin__Email: ${Admin__Email:-}
-      Admin__UserName: ${Admin__UserName:-}
-      Admin__Password: ${Admin__Password:-}
     depends_on:
       db:
         condition: service_healthy

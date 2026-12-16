@@ -1,4 +1,4 @@
-using HikeConnect.Core.Entities;
+﻿using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
 using HikeConnect.Infrastructure.Contexts;
 using Microsoft.EntityFrameworkCore;
@@ -16,8 +16,7 @@ namespace HikeConnect.Infrastructure.Repositories
 
         public async Task<CompatibilityReport?> AddAsync(CompatibilityReport report, CancellationToken cancellationToken = default)
         {
-            if (report is null)
-                return null;
+            if (report is null) return null;
 
             _context.CompatibilityReports.Add(report);
             await _context.SaveChangesAsync(cancellationToken);
@@ -30,8 +29,7 @@ namespace HikeConnect.Infrastructure.Repositories
             var report = await _context.CompatibilityReports
                 .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
-            if (report is null)
-                return;
+            if (report is null) return;
 
             _context.CompatibilityReports.Remove(report);
             await _context.SaveChangesAsync(cancellationToken);

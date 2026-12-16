@@ -1,4 +1,4 @@
-using HikeConnect.Api.Extensions;
+﻿using HikeConnect.Api.Extensions;
 using HikeConnect.Core.Dtos;
 using HikeConnect.Core.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -28,8 +28,7 @@ namespace HikeConnect.Api.Controllers
                 AccessToken = result.AccessToken
             };
 
-            if (!response.IsLoggedIn)
-                return Unauthorized(response);
+            if (!response.IsLoggedIn) return Unauthorized(response);
 
             HttpContext.Response.Cookies.Append("refreshToken", result.RefreshToken!, new CookieOptions
             {
@@ -63,8 +62,7 @@ namespace HikeConnect.Api.Controllers
                 ErrorMessage = result.ErrorMessage
             };
 
-            if (!result.IsRegistered)
-                return BadRequest(response);
+            if (!result.IsRegistered) return BadRequest(response);
 
             return Ok(response);
         }
@@ -83,8 +81,7 @@ namespace HikeConnect.Api.Controllers
                 RefreshTokenExpiresAt = result.RefreshTokenExpiresAt
             };
 
-            if (result.AccessToken is null || result.RefreshToken is null)
-                return Unauthorized(response);
+            if (result.AccessToken is null || result.RefreshToken is null) return Unauthorized(response);
 
             HttpContext.Response.Cookies.Append("refreshToken", result.RefreshToken!, new CookieOptions
             {
@@ -104,7 +101,7 @@ namespace HikeConnect.Api.Controllers
             var user = await _authManager.GetUserByIdAsync(id);
             return user is null
                 ? NotFound()
-                : Ok(UserProfileDto.From(user));
+                : Ok(user);
         }
 
         [HttpGet("user/username/{userName}")]
@@ -113,20 +110,22 @@ namespace HikeConnect.Api.Controllers
             var user = await _authManager.GetUserByUserNameAsync(userName);
             return user is null
                 ? NotFound()
-                : Ok(UserProfileDto.From(user));
+                : Ok(user);
         }
 
         [Authorize]
-        [HttpPut("user/profile")]
-        public async Task<IActionResult> UpdateProfile([FromBody] UpdateUserProfileRequest request)
+        [HttpPatch("user/bio")]
+        public async Task<IActionResult> UpdateBio([FromBody] UpdateUserBioRequest request)
         {
             if (!User.TryGetUserId(out var userId))
+            {
                 return Unauthorized();
+            }
 
-            var user = await _authManager.UpdateProfileAsync(userId, request);
+            var user = await _authManager.UpdateBioAsync(userId, request.Bio);
             return user is null
                 ? BadRequest()
-                : Ok(UserProfileDto.From(user));
+                : Ok(user);
         }
     }
 }

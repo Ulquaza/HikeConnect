@@ -1,4 +1,4 @@
-using HikeConnect.Core.Entities;
+﻿using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
 using HikeConnect.Infrastructure.Contexts;
 using Microsoft.EntityFrameworkCore;
@@ -16,8 +16,7 @@ namespace HikeConnect.Infrastructure.Repositories
 
         public async Task<BehavioralProfile?> AddAsync(BehavioralProfile profile, CancellationToken cancellationToken = default)
         {
-            if (profile is null)
-                return null;
+            if (profile is null) return null;
 
             _context.BehavioralProfiles.Add(profile);
             await _context.SaveChangesAsync(cancellationToken);
@@ -30,8 +29,7 @@ namespace HikeConnect.Infrastructure.Repositories
             var profile = await _context.BehavioralProfiles
                 .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
-            if (profile is null)
-                return;
+            if (profile is null) return;
 
             _context.BehavioralProfiles.Remove(profile);
             await _context.SaveChangesAsync(cancellationToken);
@@ -53,36 +51,14 @@ namespace HikeConnect.Infrastructure.Repositories
 
         public async Task<BehavioralProfile?> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
         {
-            // Актуальный профиль — последний завершённый опрос (Р5 2.1, Р6 2.3).
             return await _context.BehavioralProfiles
                 .AsNoTracking()
-                .Where(x => x.UserId == userId)
-                .OrderByDescending(x => x.LastUpdatedAt)
-                .FirstOrDefaultAsync(cancellationToken);
-        }
-
-        public async Task<IReadOnlyList<BehavioralProfile>> GetHistoryByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
-        {
-            return await _context.BehavioralProfiles
-                .AsNoTracking()
-                .Where(x => x.UserId == userId)
-                .OrderByDescending(x => x.LastUpdatedAt)
-                .ToListAsync(cancellationToken);
-        }
-
-        public async Task<IReadOnlyCollection<Guid>> GetUserIdsWithProfilesAsync(CancellationToken ct = default)
-        {
-            return await _context.BehavioralProfiles
-                .AsNoTracking()
-                .Select(x => x.UserId)
-                .Distinct()
-                .ToListAsync(ct);
+                .FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
         }
 
         public async Task<BehavioralProfile?> UpdateAsync(BehavioralProfile profile, CancellationToken cancellationToken = default)
         {
-            if (profile is null)
-                return null;
+            if (profile is null) return null;
 
             _context.BehavioralProfiles.Update(profile);
             await _context.SaveChangesAsync(cancellationToken);

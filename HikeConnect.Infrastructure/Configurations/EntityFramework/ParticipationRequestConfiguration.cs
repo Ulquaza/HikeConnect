@@ -16,14 +16,6 @@ namespace HikeConnect.Infrastructure.Configurations.EntityFramework
             builder.Property(e => e.AppliedAt)
                 .IsRequired(true);
 
-            builder.Property(e => e.ApplicantComment)
-                .HasMaxLength(1024)
-                .IsRequired(false);
-
-            // Один пользователь — одна заявка на поход (Р2 T3: повторная подача не допускается).
-            builder.HasIndex(e => new { e.TripId, e.UserId })
-                .IsUnique();
-
             builder.HasOne(e => e.Trip)
                 .WithMany(e => e.ParticipationRequests)
                 .HasForeignKey(e => e.TripId)

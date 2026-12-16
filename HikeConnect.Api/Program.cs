@@ -1,4 +1,3 @@
-using HikeConnect.Api.BackgroundServices;
 using HikeConnect.Application.Configurations;
 using HikeConnect.Core.Settings;
 using HikeConnect.Infrastructure.Configurations;
@@ -11,7 +10,7 @@ namespace HikeConnect.Api
 {
     public class Program
     {
-        public static async Task Main(string[] args)
+        public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
 
@@ -68,15 +67,12 @@ namespace HikeConnect.Api
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddSwaggerGen();
 
-            builder.Services.AddHostedService<TripLifecycleWorker>();
-            builder.Services.AddHostedService<CrmOutboxWorker>();
-            builder.Services.AddHostedService<ReminderWorker>();
-
             var app = builder.Build();
 
             using (var scope = app.Services.CreateScope())
             {
-                await Infrastructure.Contexts.DatabaseInitializer.InitializeAsync(scope.ServiceProvider);
+                var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Contexts.HikeConnectContext>();
+                db.Database.Migrate();
             }
 
             // Configure the HTTP request pipeline.

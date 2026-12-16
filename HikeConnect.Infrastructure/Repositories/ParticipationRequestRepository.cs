@@ -1,4 +1,4 @@
-using HikeConnect.Core.Entities;
+﻿using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
 using HikeConnect.Infrastructure.Contexts;
 using Microsoft.EntityFrameworkCore;
@@ -16,8 +16,7 @@ namespace HikeConnect.Infrastructure.Repositories
 
         public async Task<ParticipationRequest?> AddAsync(ParticipationRequest request, CancellationToken ct = default)
         {
-            if (request is null)
-                return null;
+            if (request is null) return null;
 
             _context.ParticipationRequests.Add(request);
             await _context.SaveChangesAsync(ct);
@@ -27,8 +26,7 @@ namespace HikeConnect.Infrastructure.Repositories
 
         public async Task DeleteAsync(ParticipationRequest request, CancellationToken ct = default)
         {
-            if (request is null)
-                return;
+            if (request is null) return;
 
             _context.ParticipationRequests.Remove(request);
             await _context.SaveChangesAsync(ct);
@@ -85,11 +83,9 @@ namespace HikeConnect.Infrastructure.Repositories
 
         public async Task<ParticipationRequest?> UpdateAsync(ParticipationRequest request, CancellationToken ct = default)
         {
-            if (request is null)
-                return null;
+            if (request is null) return null;
 
-            // Меняем только заявку: Update() пометил бы загруженного User как изменённого.
-            _context.Entry(request).State = EntityState.Modified;
+            _context.ParticipationRequests.Update(request);
             await _context.SaveChangesAsync(ct);
 
             return request;

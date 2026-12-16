@@ -1,4 +1,4 @@
-using HikeConnect.Core.Dtos;
+﻿using HikeConnect.Core.Dtos;
 using HikeConnect.WebApp.Routing;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.WebAssembly.Http;
@@ -29,8 +29,7 @@ namespace HikeConnect.WebApp.Providers
             get
             {
                 // Без токена обновлять нечего — иначе каждый анонимный запрос лишний раз бьёт /auth/refresh.
-                if (string.IsNullOrWhiteSpace(AccessToken))
-                    return false;
+                if (string.IsNullOrWhiteSpace(AccessToken)) return false;
 
                 var handler = new JwtSecurityTokenHandler();
                 var jwtToken = handler.ReadJwtToken(AccessToken);
@@ -39,22 +38,12 @@ namespace HikeConnect.WebApp.Providers
             }
         }
 
-        public bool IsInRole(string role)
-        {
-            if (_user is null || string.IsNullOrWhiteSpace(role))
-                return false;
-
-            return _user.IsInRole(role) ||
-                   _user.Claims.Any(claim => (claim.Type == ClaimTypes.Role || claim.Type == "role") && claim.Value == role);
-        }
-
         public override Task<AuthenticationState> GetAuthenticationStateAsync()
             => Task.FromResult((_user is null) ? NotAuthenticatedState : new(_user));
 
         public async Task InitializeAsync(HttpClient httpClient, Uri baseUri, CancellationToken cancellationToken = default)
         {
-            if (_initialized)
-                return;
+            if (_initialized) return;
             _initialized = true;
 
             try
@@ -64,8 +53,7 @@ namespace HikeConnect.WebApp.Providers
                 refreshRequest.SetBrowserRequestCredentials(BrowserRequestCredentials.Include);
 
                 using var response = await httpClient.SendAsync(refreshRequest, cancellationToken);
-                if (!response.IsSuccessStatusCode)
-                    return;
+                if (!response.IsSuccessStatusCode) return;
 
                 var raw = await response.Content.ReadAsStringAsync(cancellationToken);
                 var content = JsonSerializer.Deserialize<RefreshTokenResponse>(raw, JsonSerializerOptions);

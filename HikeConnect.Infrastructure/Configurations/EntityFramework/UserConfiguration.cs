@@ -20,10 +20,6 @@ namespace HikeConnect.Infrastructure.Configurations.EntityFramework
                 .HasMaxLength(2048)
                 .IsRequired(false);
 
-            builder.Property(e => e.AvatarUrl)
-                .HasMaxLength(512)
-                .IsRequired(false);
-
             builder.Property(e => e.RegisteredAt)
                 .IsRequired(true);
 

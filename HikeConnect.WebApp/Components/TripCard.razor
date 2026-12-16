@@ -18,38 +18,25 @@
         </div>
     </div>
 
-    <div class="trip-footer @(IsOwnTrip ? "trip-footer--own" : string.Empty)" role="button" tabindex="0" @onclick="NavigateFromMatchAsync">
-        @if (IsOwnTrip)
+    <div class="trip-footer" role="button" tabindex="0" @onclick="NavigateFromMatchAsync">
+        <div>СОВПАДЕНИЕ ПО ВАЙБУ</div>
+        @if (ViewerUserId is null || ViewerUserId == Guid.Empty)
         {
-            <div>Перейти</div>
+            <div class="match" style="filter: blur(6px); user-select: none;">@_anonymousMatchPlaceholder</div>
         }
         else
         {
-            <div>СОВПАДЕНИЕ ПО ВАЙБУ</div>
-            @if (ViewerUserId is null || ViewerUserId == Guid.Empty)
-            {
-                <div class="match" style="filter: blur(6px); user-select: none;">@_anonymousMatchPlaceholder</div>
-            }
-            else
-            {
-                <div class="match">@($"{_matchPercent}%")</div>
-            }
+            <div class="match">@($"{_matchPercent}%")</div>
         }
     </div>
 </div>
 
 @code {
-    [Parameter] public TripDto? Trip { get; set; }
+    [Parameter] public Trip? Trip { get; set; }
     [Parameter] public Guid? ViewerUserId { get; set; }
 
     private int _matchPercent;
     private readonly string _anonymousMatchPlaceholder = Random.Shared.Next(10, 100).ToString("00");
-
-    private bool IsOwnTrip =>
-        Trip is not null
-        && ViewerUserId is not null
-        && ViewerUserId != Guid.Empty
-        && Trip.AuthorId == ViewerUserId.Value;
 
     private string MonthLabel =>
         Trip is null
@@ -66,10 +53,15 @@
         _matchPercent = 0;
 
         if (Trip is null || ViewerUserId is null || ViewerUserId == Guid.Empty)
+        {
             return;
+        }
 
-        if (IsOwnTrip)
+        if (Trip.AuthorId == ViewerUserId.Value)
+        {
+            _matchPercent = 100;
             return;
+        }
 
         await LoadMatchPercentAsync(Trip.AuthorId);
     }
@@ -91,7 +83,9 @@
 
             var existingReport = await Http.GetFromJsonAsync<CompatibilityReport>($"{ApiRoutes.CompatibilityReport.ByTargetId}{targetUserId}");
             if (existingReport is not null)
+            {
                 _matchPercent = Math.Clamp(existingReport.CompatibilityPercentage, 0, 100);
+            }
         }
         catch
         {
@@ -102,7 +96,9 @@
     private Task NavigateFromMatchAsync()
     {
         if (Trip is null || Trip.Id == Guid.Empty)
+        {
             return Task.CompletedTask;
+        }
 
         var targetUrl = ViewerUserId is null || ViewerUserId == Guid.Empty
             ? "/login"

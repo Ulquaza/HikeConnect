@@ -27,10 +27,9 @@ namespace HikeConnect.Infrastructure.Configurations.EntityFramework
             builder.Property(e => e.LastUpdatedAt)
                 .IsRequired(true);
 
-            // Пользователь может проходить опрос многократно: храним историю (Р5: 1 — 0..*).
             builder.HasOne(e => e.User)
-                .WithMany(e => e.BehavioralProfiles)
-                .HasForeignKey(e => e.UserId)
+                .WithOne(e => e.BehavioralProfile)
+                .HasForeignKey<BehavioralProfile>(e => e.UserId)
                 .IsRequired(true);
         }
     }

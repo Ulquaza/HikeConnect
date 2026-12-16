@@ -7,6 +7,8 @@ namespace HikeConnect.Core.Interfaces
     /// </summary>
     public interface ICrmSyncService
     {
-        Task<CrmOperationResult> SyncBehavioralProfileAsync(CrmBehavioralLeadSyncRequest request, CancellationToken cancellationToken = default);
+        Task<CrmOperationResult> SyncBehavioralProfileAsync(
+            CrmBehavioralLeadSyncRequest request,
+            CancellationToken cancellationToken = default);
     }
 }

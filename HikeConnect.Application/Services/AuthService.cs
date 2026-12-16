@@ -1,7 +1,6 @@
-using HikeConnect.Core.Dtos;
+﻿using HikeConnect.Core.Dtos;
 using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
-using HikeConnect.Core.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
@@ -29,36 +28,20 @@ namespace HikeConnect.Application.Services
             return await _userManager.Users.FirstOrDefaultAsync(e => e.UserName == userName);
         }
 
-        public async Task<User?> UpdateProfileAsync(Guid userId, UpdateUserProfileRequest request)
+        public async Task<User?> UpdateBioAsync(Guid userId, string? bio)
         {
-            if (userId == Guid.Empty || request is null)
-                return null;
-
-            var fullName = request.FullName?.Trim();
-            if (string.IsNullOrWhiteSpace(fullName) || fullName.Length > 128)
-                return null;
-
-            var bio = string.IsNullOrWhiteSpace(request.Bio) ? null : request.Bio.Trim();
-            if (bio is { Length: > 2048 })
-                return null;
-
-            var avatarUrl = string.IsNullOrWhiteSpace(request.AvatarUrl) ? null : request.AvatarUrl.Trim();
-            if (avatarUrl is not null)
+            if (userId == Guid.Empty)
             {
-                if (avatarUrl.Length > 512 ||
-                    !Uri.TryCreate(avatarUrl, UriKind.Absolute, out var avatarUri) ||
-                    (avatarUri.Scheme != Uri.UriSchemeHttp && avatarUri.Scheme != Uri.UriSchemeHttps))
-                    return null;
+                return null;
             }
 
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.Id == userId);
             if (user is null)
+            {
                 return null;
+            }
 
-            user.FullName = fullName;
-            user.Bio = bio;
-            user.AvatarUrl = avatarUrl;
-
+            user.Bio = string.IsNullOrWhiteSpace(bio) ? null : bio.Trim();
             var updateResult = await _userManager.UpdateAsync(user);
             return updateResult.Succeeded ? user : null;
         }
@@ -95,12 +78,10 @@ namespace HikeConnect.Application.Services
 
         public async Task LogoutAsync(string? refreshToken)
         {
-            if (string.IsNullOrWhiteSpace(refreshToken))
-                return;
+            if (string.IsNullOrWhiteSpace(refreshToken)) return;
 
             var user = await _userManager.Users.FirstOrDefaultAsync(u => u.RefreshToken == refreshToken);
-            if (user is null)
-                return;
+            if (user is null) return;
 
             user.RefreshToken = null;
             user.RefreshTokenExpiresAt = null;
@@ -158,8 +139,8 @@ namespace HikeConnect.Application.Services
                 return new() { ErrorMessage = translatedErrors };
             }
 
-            string defaultRole = RoleNames.Hiker;
-            await _userManager.AddToRoleAsync(user, defaultRole);   // роль Hiker сидируется при старте
+            string defaultRole = "Пользователь";   
+            await _userManager.AddToRoleAsync(user, defaultRole);   // предполагается, что роль по умолчанию уже существует
 
             return new() { IsRegistered = true };
         }
@@ -182,18 +163,14 @@ namespace HikeConnect.Application.Services
 
         private async Task<List<Claim>> GetClaimsAsync(User user)
         {
-            var roles = await _userManager.GetRolesAsync(user);
-            if (roles.Count == 0)
-                roles = [RoleNames.Hiker];
-
+            var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault() ?? "Пользователь";
             var claims = new List<Claim>
             {
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Email, user.Email ?? string.Empty),
-                new Claim(ClaimTypes.Name, user.UserName ?? string.Empty)
+                new Claim(ClaimTypes.Name, user.UserName ?? string.Empty),
+                new Claim(ClaimTypes.Role, role)
             };
-
-            claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
             return claims;
         }
     }
