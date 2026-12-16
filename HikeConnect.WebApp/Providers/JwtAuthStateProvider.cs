@@ -39,6 +39,15 @@ namespace HikeConnect.WebApp.Providers
             }
         }
 
+        public bool IsInRole(string role)
+        {
+            if (_user is null || string.IsNullOrWhiteSpace(role))
+                return false;
+
+            return _user.IsInRole(role) ||
+                   _user.Claims.Any(claim => (claim.Type == ClaimTypes.Role || claim.Type == "role") && claim.Value == role);
+        }
+
         public override Task<AuthenticationState> GetAuthenticationStateAsync()
             => Task.FromResult((_user is null) ? NotAuthenticatedState : new(_user));
 
