@@ -8,6 +8,7 @@
 @inject JwtAuthStateProvider Auth
 @inject HttpClient Http
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Поход - HikeConnect</PageTitle>
 
@@ -133,6 +134,14 @@ else
                         <li>Дисциплина: не ниже @disciplineMin%</li>
                     }
                 </ul>
+            </section>
+        }
+
+        @if (_trip.Latitude is double mapLatitude && _trip.Longitude is double mapLongitude)
+        {
+            <section class="card view-trip-map">
+                <h2>Точка на карте</h2>
+                <div id="trip-map" class="trip-map"></div>
             </section>
         }
 
@@ -363,6 +372,7 @@ else
     private CompatibilityReport? _compatibilityReport;
     private ReviewSummaryDto? _organizerReviews;
     private bool _isLoading = true;
+    private Guid? _mapTripId;
     private bool _isJoining;
     private bool _isTripStatusChanging;
     private bool _isAuthor;
@@ -417,6 +427,7 @@ else
         _joinFormOpen = false;
         _joinComment = string.Empty;
         _chatUnread.Clear();
+        _mapTripId = null;
 
         await LoadTripAsync();
 
@@ -433,6 +444,33 @@ else
         }
 
         _isLoading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_isLoading || _trip is null)
+            return;
+
+        if (_trip.Latitude is not double latitude || _trip.Longitude is not double longitude)
+            return;
+
+        if (_mapTripId == _trip.Id)
+            return;
+
+        _mapTripId = _trip.Id;
+
+        try
+        {
+            await JS.InvokeVoidAsync("hikeConnectMaps.show", "trip-map", latitude, longitude, false, null);
+        }
+        catch (JSException)
+        {
+            // Карта не загрузилась — блок остаётся пустым, страница работает.
+        }
+        catch (JSDisconnectedException)
+        {
+            // Страница уже закрыта.
+        }
     }
 
     private async Task LoadTripAsync()

@@ -1,3 +1,4 @@
+using HikeConnect.Api.BackgroundServices;
 using HikeConnect.Application.Configurations;
 using HikeConnect.Core.Settings;
 using HikeConnect.Infrastructure.Configurations;
@@ -66,6 +67,10 @@ namespace HikeConnect.Api
             builder.Services.AddControllers();
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddSwaggerGen();
+
+            builder.Services.AddHostedService<TripLifecycleWorker>();
+            builder.Services.AddHostedService<CrmOutboxWorker>();
+            builder.Services.AddHostedService<ReminderWorker>();
 
             var app = builder.Build();
 

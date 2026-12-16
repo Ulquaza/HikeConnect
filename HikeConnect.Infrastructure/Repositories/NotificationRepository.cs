@@ -42,6 +42,13 @@ namespace HikeConnect.Infrastructure.Repositories
                 .CountAsync(x => x.UserId == userId && !x.IsRead, ct);
         }
 
+        public async Task<bool> ExistsRecentAsync(Guid userId, string type, DateTime sinceUtc, CancellationToken ct = default)
+        {
+            return await _context.Notifications
+                .AsNoTracking()
+                .AnyAsync(x => x.UserId == userId && x.Type == type && x.CreatedAt >= sinceUtc, ct);
+        }
+
         public async Task<bool> MarkAsReadAsync(Guid notificationId, Guid userId, CancellationToken ct = default)
         {
             var notification = await _context.Notifications

@@ -18,6 +18,8 @@ namespace HikeConnect.Core.Dtos
         public DateTime CreatedAt { get; set; }
         public string? RequiredPace { get; set; }
         public TripFilters? Filters { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
 
         public static TripDto From(Trip trip)
         {
@@ -37,6 +39,8 @@ namespace HikeConnect.Core.Dtos
                 EndAt = trip.EndAt,
                 CreatedAt = trip.CreatedAt,
                 RequiredPace = trip.RequiredPace,
+                Latitude = trip.Latitude,
+                Longitude = trip.Longitude,
                 Filters = trip.Filters is null
                     ? null
                     : new TripFilters

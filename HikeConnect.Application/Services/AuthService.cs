@@ -1,6 +1,7 @@
 using HikeConnect.Core.Dtos;
 using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
+using HikeConnect.Core.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
@@ -157,8 +158,8 @@ namespace HikeConnect.Application.Services
                 return new() { ErrorMessage = translatedErrors };
             }
 
-            string defaultRole = "Пользователь";   
-            await _userManager.AddToRoleAsync(user, defaultRole);   // предполагается, что роль по умолчанию уже существует
+            string defaultRole = RoleNames.Hiker;
+            await _userManager.AddToRoleAsync(user, defaultRole);   // роль Hiker сидируется при старте
 
             return new() { IsRegistered = true };
         }
@@ -181,14 +182,18 @@ namespace HikeConnect.Application.Services
 
         private async Task<List<Claim>> GetClaimsAsync(User user)
         {
-            var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault() ?? "Пользователь";
+            var roles = await _userManager.GetRolesAsync(user);
+            if (roles.Count == 0)
+                roles = [RoleNames.Hiker];
+
             var claims = new List<Claim>
             {
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Email, user.Email ?? string.Empty),
-                new Claim(ClaimTypes.Name, user.UserName ?? string.Empty),
-                new Claim(ClaimTypes.Role, role)
+                new Claim(ClaimTypes.Name, user.UserName ?? string.Empty)
             };
+
+            claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
             return claims;
         }
     }

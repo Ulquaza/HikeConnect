@@ -25,6 +25,16 @@ namespace HikeConnect.Infrastructure.Repositories
             return review;
         }
 
+        public async Task<Review?> GetByIdAsync(Guid id, CancellationToken ct = default)
+        {
+            return await _context.Reviews
+                .AsNoTracking()
+                .Include(x => x.Author)
+                .Include(x => x.Target)
+                .Include(x => x.Trip)
+                .FirstOrDefaultAsync(x => x.Id == id, ct);
+        }
+
         public async Task<bool> ExistsForAuthorAndTripAsync(Guid authorId, Guid tripId, CancellationToken ct = default)
         {
             return await _context.Reviews
@@ -32,11 +42,23 @@ namespace HikeConnect.Infrastructure.Repositories
                 .AnyAsync(x => x.AuthorId == authorId && x.TripId == tripId, ct);
         }
 
+        public async Task<IReadOnlyList<Review>> GetAllAsync(CancellationToken ct = default)
+        {
+            return await _context.Reviews
+                .AsNoTracking()
+                .Include(x => x.Author)
+                .Include(x => x.Target)
+                .Include(x => x.Trip)
+                .OrderByDescending(x => x.CreatedAt)
+                .ToListAsync(ct);
+        }
+
         public async Task<IReadOnlyList<Review>> GetByTargetIdAsync(Guid targetId, CancellationToken ct = default)
         {
             return await _context.Reviews
                 .AsNoTracking()
                 .Include(x => x.Author)
+                .Include(x => x.Target)
                 .Include(x => x.Trip)
                 .Where(x => x.TargetId == targetId)
                 .OrderByDescending(x => x.CreatedAt)
@@ -48,10 +70,33 @@ namespace HikeConnect.Infrastructure.Repositories
             return await _context.Reviews
                 .AsNoTracking()
                 .Include(x => x.Author)
+                .Include(x => x.Target)
                 .Include(x => x.Trip)
                 .Where(x => x.TripId == tripId)
                 .OrderByDescending(x => x.CreatedAt)
                 .ToListAsync(ct);
+        }
+
+        public async Task<Review?> UpdateAsync(Review review, CancellationToken ct = default)
+        {
+            if (review is null)
+                return null;
+
+            // Меняем только сам отзыв: Update() пометил бы загруженных Author/Target/Trip как изменённых.
+            _context.Entry(review).State = EntityState.Modified;
+            await _context.SaveChangesAsync(ct);
+
+            return review;
+        }
+
+        public async Task DeleteAsync(Guid id, CancellationToken ct = default)
+        {
+            var review = await _context.Reviews.FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (review is null)
+                return;
+
+            _context.Reviews.Remove(review);
+            await _context.SaveChangesAsync(ct);
         }
 
         public async Task<IReadOnlyDictionary<Guid, double>> GetAverageRatingsByTripForTargetAsync(Guid targetId, CancellationToken ct = default)

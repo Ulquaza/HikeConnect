@@ -86,7 +86,7 @@ namespace HikeConnect.Api.Controllers
             if (!User.TryGetUserId(out var authorId))
                 return Unauthorized();
 
-            var result = await _tripService.PublishAsync(id, authorId, ct);
+            var result = await _tripService.PublishAsync(id, authorId, User.IsInRole("Admin"), ct);
             return ToActionResult(result);
         }
 
@@ -97,7 +97,7 @@ namespace HikeConnect.Api.Controllers
             if (!User.TryGetUserId(out var authorId))
                 return Unauthorized();
 
-            var result = await _tripService.UnpublishAsync(id, authorId, ct);
+            var result = await _tripService.UnpublishAsync(id, authorId, User.IsInRole("Admin"), ct);
             return ToActionResult(result);
         }
 

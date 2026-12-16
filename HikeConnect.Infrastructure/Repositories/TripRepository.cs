@@ -69,6 +69,35 @@ namespace HikeConnect.Infrastructure.Repositories
                 .ToListAsync(ct);
         }
 
+        public async Task<IReadOnlyList<Trip>> GetForLifecycleAsync(DateTime nowUtc, CancellationToken ct = default)
+        {
+            var completionHorizon = nowUtc.AddDays(-1);
+
+            return await _context.Trips
+                .Where(x => x.Status != TripStatus.Completed && (x.StartAt <= nowUtc || x.EndAt <= completionHorizon))
+                .ToListAsync(ct);
+        }
+
+        public async Task<IReadOnlyList<Trip>> GetCompletedWithApprovedParticipantsAsync(CancellationToken ct = default)
+        {
+            return await _context.Trips
+                .AsNoTracking()
+                .Include(x => x.ParticipationRequests)
+                .Where(x => x.Status == TripStatus.Completed && x.ParticipationRequests.Any(r => r.Status == ParticipationRequestStatus.Approved))
+                .ToListAsync(ct);
+        }
+
+        public async Task UpdateRangeAsync(IReadOnlyCollection<Trip> trips, CancellationToken ct = default)
+        {
+            if (trips.Count == 0)
+                return;
+
+            foreach (var trip in trips)
+                _context.Entry(trip).State = EntityState.Modified;
+
+            await _context.SaveChangesAsync(ct);
+        }
+
         public async Task<Trip?> UpdateAsync(Trip trip, CancellationToken ct = default)
         {
             if (trip is null)

@@ -13,14 +13,16 @@ namespace HikeConnect.Application.Services
         private readonly ITripRepository _tripRepository;
         private readonly ICompatibilityReportService _compatibilityReportService;
         private readonly IBehavioralProfileRepository _behavioralProfileRepository;
+        private readonly INotificationService _notificationService;
         private readonly ILogger<ParticipationRequestService> _logger;
 
-        public ParticipationRequestService(IParticipationRequestRepository participationRequestRepository, ITripRepository tripRepository, ICompatibilityReportService compatibilityReportService, IBehavioralProfileRepository behavioralProfileRepository, ILogger<ParticipationRequestService> logger)
+        public ParticipationRequestService(IParticipationRequestRepository participationRequestRepository, ITripRepository tripRepository, ICompatibilityReportService compatibilityReportService, IBehavioralProfileRepository behavioralProfileRepository, INotificationService notificationService, ILogger<ParticipationRequestService> logger)
         {
             _participationRequestRepository = participationRequestRepository;
             _tripRepository = tripRepository;
             _compatibilityReportService = compatibilityReportService;
             _behavioralProfileRepository = behavioralProfileRepository;
+            _notificationService = notificationService;
             _logger = logger;
         }
 
@@ -69,6 +71,9 @@ namespace HikeConnect.Application.Services
 
             // Р2 F5: при подаче заявки расчёт совместимости выполняется сразу.
             await TryBuildCompatibilityReportAsync(userId, trip.AuthorId, ct);
+
+            if (created is not null)
+                await _notificationService.CreateAsync(trip.AuthorId, "request_created", "Новая заявка", $"Новая заявка на поход «{trip.Name}»", $"/trip/{trip.Id}", ct);
 
             return created is null ? null : MapToDto(created);
         }
@@ -163,6 +168,9 @@ namespace HikeConnect.Application.Services
 
             request.Status = ParticipationRequestStatus.Approved;
             var updated = await _participationRequestRepository.UpdateAsync(request, ct);
+
+            await _notificationService.CreateAsync(request.UserId, "request_approved", "Заявка одобрена", $"Твоя заявка на поход «{trip.Name}» одобрена.", $"/trip/{trip.Id}", ct);
+
             return ServiceResult<ParticipationRequestDto>.Ok(MapToDto(updated ?? request));
         }
 
@@ -187,6 +195,9 @@ namespace HikeConnect.Application.Services
 
             request.Status = ParticipationRequestStatus.Rejected;
             var updated = await _participationRequestRepository.UpdateAsync(request, ct);
+
+            await _notificationService.CreateAsync(request.UserId, "request_rejected", "Заявка отклонена", $"Твоя заявка на поход «{trip.Name}» отклонена.", $"/trip/{trip.Id}", ct);
+
             return ServiceResult<ParticipationRequestDto>.Ok(MapToDto(updated ?? request));
         }
 

@@ -12,6 +12,8 @@ namespace HikeConnect.Core.Dtos
         public string? AuthorUserName { get; set; }
         public string? AuthorAvatarUrl { get; set; }
         public Guid TargetId { get; set; }
+        public string? TargetFullName { get; set; }
+        public string? TargetUserName { get; set; }
         public ReviewEmotion Emotion { get; set; }
         public int AdequacyRating { get; set; }
         public int StressResistance { get; set; }

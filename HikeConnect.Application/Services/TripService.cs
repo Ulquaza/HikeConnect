@@ -23,11 +23,15 @@ namespace HikeConnect.Application.Services
 
         private readonly ITripRepository _tripRepository;
         private readonly IReviewRepository _reviewRepository;
+        private readonly IParticipationRequestRepository _participationRequestRepository;
+        private readonly INotificationService _notificationService;
 
-        public TripService(ITripRepository tripRepository, IReviewRepository reviewRepository)
+        public TripService(ITripRepository tripRepository, IReviewRepository reviewRepository, IParticipationRequestRepository participationRequestRepository, INotificationService notificationService)
         {
             _tripRepository = tripRepository;
             _reviewRepository = reviewRepository;
+            _participationRequestRepository = participationRequestRepository;
+            _notificationService = notificationService;
         }
 
         public async Task<Trip?> CreateAsync(CreateTripRequest request, Guid userId, CancellationToken ct = default)
@@ -39,7 +43,8 @@ namespace HikeConnect.Application.Services
             var endAt = ToUtcTimestamp(request.EndAt);
 
             if (!TryValidateAndNormalize(request.EndAt, startAt, endAt, request.RequiredPace, request.Filters,
-                    out var requiredPace, out var filters))
+                    out var requiredPace, out var filters) ||
+                !TryNormalizeLocation(request.Latitude, request.Longitude, out var latitude, out var longitude))
                 return null;
 
             var trip = new Trip
@@ -49,7 +54,9 @@ namespace HikeConnect.Application.Services
                 StartAt = startAt,
                 EndAt = endAt,
                 RequiredPace = requiredPace,
-                Filters = filters
+                Filters = filters,
+                Latitude = latitude,
+                Longitude = longitude
             };
 
             trip.AuthorId = userId;
@@ -119,7 +126,7 @@ namespace HikeConnect.Application.Services
         }
 
         /// <summary>Открыть набор: Ongoing → Planned, только до startAt (Р7 табл. 2, Р7 3.3).</summary>
-        public async Task<ServiceResult<Trip>> PublishAsync(Guid tripId, Guid userId, CancellationToken ct = default)
+        public async Task<ServiceResult<Trip>> PublishAsync(Guid tripId, Guid userId, bool isAdmin = false, CancellationToken ct = default)
         {
             if (tripId == Guid.Empty)
                 return ServiceResult<Trip>.Fail(ServiceError.NotFound);
@@ -127,7 +134,7 @@ namespace HikeConnect.Application.Services
             var trip = await _tripRepository.GetByIdAsync(tripId, ct);
             if (trip is null)
                 return ServiceResult<Trip>.Fail(ServiceError.NotFound);
-            if (trip.AuthorId != userId)
+            if (trip.AuthorId != userId && !isAdmin)
                 return ServiceResult<Trip>.Fail(ServiceError.Forbidden);
 
             // Завершённый поход не возвращается в Planned (перехода из Completed нет).
@@ -148,7 +155,7 @@ namespace HikeConnect.Application.Services
         }
 
         /// <summary>Закрыть набор: Planned → Ongoing, только до startAt (Р7 табл. 2, Р7 3.3).</summary>
-        public async Task<ServiceResult<Trip>> UnpublishAsync(Guid tripId, Guid userId, CancellationToken ct = default)
+        public async Task<ServiceResult<Trip>> UnpublishAsync(Guid tripId, Guid userId, bool isAdmin = false, CancellationToken ct = default)
         {
             if (tripId == Guid.Empty)
                 return ServiceResult<Trip>.Fail(ServiceError.NotFound);
@@ -156,7 +163,7 @@ namespace HikeConnect.Application.Services
             var trip = await _tripRepository.GetByIdAsync(tripId, ct);
             if (trip is null)
                 return ServiceResult<Trip>.Fail(ServiceError.NotFound);
-            if (trip.AuthorId != userId)
+            if (trip.AuthorId != userId && !isAdmin)
                 return ServiceResult<Trip>.Fail(ServiceError.Forbidden);
 
             if (trip.Status == TripStatus.Completed)
@@ -197,8 +204,19 @@ namespace HikeConnect.Application.Services
             var endAt = ToUtcTimestamp(request.EndAt);
 
             if (!TryValidateAndNormalize(request.EndAt, startAt, endAt, request.RequiredPace, request.Filters,
-                    out var requiredPace, out var filters))
+                    out var requiredPace, out var filters) ||
+                !TryNormalizeLocation(request.Latitude, request.Longitude, out var latitude, out var longitude))
                 return ServiceResult<Trip>.Fail(ServiceError.BadRequest);
+
+            var conditionsChanged =
+                !string.Equals(trip.Name, request.Name, StringComparison.Ordinal) ||
+                !string.Equals(trip.Description, request.Description, StringComparison.Ordinal) ||
+                trip.StartAt != startAt ||
+                trip.EndAt != endAt ||
+                !string.Equals(trip.RequiredPace, requiredPace, StringComparison.Ordinal) ||
+                !SameFilters(trip.Filters, filters) ||
+                trip.Latitude != latitude ||
+                trip.Longitude != longitude;
 
             trip.Name = request.Name;
             trip.Description = request.Description;
@@ -206,9 +224,69 @@ namespace HikeConnect.Application.Services
             trip.EndAt = endAt;
             trip.RequiredPace = requiredPace;
             trip.Filters = filters;
+            trip.Latitude = latitude;
+            trip.Longitude = longitude;
 
             var updated = await _tripRepository.UpdateAsync(trip, ct);
+
+            // Р2 F7: изменение условий похода — уведомление всем подтверждённым участникам.
+            if (conditionsChanged)
+                await NotifyApprovedParticipantsAsync(trip, ct);
+
             return ServiceResult<Trip>.Ok(updated ?? trip);
+        }
+
+        public async Task<int> ApplyAutomaticTransitionsAsync(CancellationToken ct = default)
+        {
+            var now = DateTime.UtcNow;
+            var dueTrips = await _tripRepository.GetForLifecycleAsync(now, ct);
+            var changed = new List<Trip>();
+
+            foreach (var trip in dueTrips)
+            {
+                if (trip.Status == TripStatus.Completed)
+                    continue;
+
+                // Завершение похода — на следующий календарный день после endAt (Р7 3.2).
+                if (now >= trip.EndAt.AddDays(1))
+                {
+                    trip.Status = TripStatus.Completed;
+                    changed.Add(trip);
+                    continue;
+                }
+
+                if (trip.Status == TripStatus.Planned && now >= trip.StartAt)
+                {
+                    trip.Status = TripStatus.Ongoing;
+                    changed.Add(trip);
+                }
+            }
+
+            if (changed.Count > 0)
+                await _tripRepository.UpdateRangeAsync(changed, ct);
+
+            return changed.Count;
+        }
+
+        private async Task NotifyApprovedParticipantsAsync(Trip trip, CancellationToken ct)
+        {
+            var requests = await _participationRequestRepository.GetByTripIdAsync(trip.Id, ct);
+
+            foreach (var request in requests.Where(r => r.Status == ParticipationRequestStatus.Approved))
+            {
+                await _notificationService.CreateAsync(request.UserId, "trip_changed", "Изменены условия похода", $"Организатор изменил условия похода «{trip.Name}».", $"/trip/{trip.Id}", ct);
+            }
+        }
+
+        private static bool SameFilters(TripFilters? left, TripFilters? right)
+        {
+            if (left is null || right is null)
+                return left is null && right is null;
+
+            return string.Equals(left.ConflictStrategy, right.ConflictStrategy, StringComparison.Ordinal)
+                && left.RiskToleranceMin == right.RiskToleranceMin
+                && left.RiskToleranceMax == right.RiskToleranceMax
+                && left.DisciplineMin == right.DisciplineMin;
         }
 
         private static bool TryValidateAndNormalize(DateTime rawEndAt, DateTime startAt, DateTime endAt, string? requiredPace, TripFilters? filters, out string? normalizedPace, out TripFilters? normalizedFilters)
@@ -259,6 +337,25 @@ namespace HikeConnect.Application.Services
                     normalizedFilters = normalized;
             }
 
+            return true;
+        }
+
+        private static bool TryNormalizeLocation(double? latitude, double? longitude, out double? normalizedLatitude, out double? normalizedLongitude)
+        {
+            normalizedLatitude = null;
+            normalizedLongitude = null;
+
+            if (latitude is null && longitude is null)
+                return true;
+
+            if (latitude is null || longitude is null)
+                return false;
+
+            if (latitude is < -90 or > 90 || longitude is < -180 or > 180)
+                return false;
+
+            normalizedLatitude = Math.Round(latitude.Value, 6);
+            normalizedLongitude = Math.Round(longitude.Value, 6);
             return true;
         }
 

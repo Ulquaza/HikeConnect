@@ -1,6 +1,7 @@
 using HikeConnect.Core.Dtos;
 using HikeConnect.Core.Entities;
 using HikeConnect.Core.Interfaces;
+using Microsoft.Extensions.Logging;
 
 namespace HikeConnect.Application.Services
 {
@@ -11,11 +12,27 @@ namespace HikeConnect.Application.Services
         private const int MaxMessageLength = 1024;
         private const int MaxLinkLength = 512;
 
-        private readonly INotificationRepository _notificationRepository;
+        /// <summary>Типы уведомлений, которые дополнительно отправляются на Email (Р2 F7 — «важные изменения»).</summary>
+        private static readonly HashSet<string> EmailEnabledTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "request_created",
+            "request_approved",
+            "request_rejected",
+            "trip_changed",
+            "review_created"
+        };
 
-        public NotificationService(INotificationRepository notificationRepository)
+        private readonly INotificationRepository _notificationRepository;
+        private readonly IAuthService _authService;
+        private readonly IEmailSender _emailSender;
+        private readonly ILogger<NotificationService> _logger;
+
+        public NotificationService(INotificationRepository notificationRepository, IAuthService authService, IEmailSender emailSender, ILogger<NotificationService> logger)
         {
             _notificationRepository = notificationRepository;
+            _authService = authService;
+            _emailSender = emailSender;
+            _logger = logger;
         }
 
         public async Task<NotificationDto> CreateAsync(Guid userId, string type, string title, string message, string? link = null, CancellationToken ct = default)
@@ -33,6 +50,10 @@ namespace HikeConnect.Application.Services
             };
 
             await _notificationRepository.AddAsync(notification, ct);
+
+            if (EmailEnabledTypes.Contains(notification.Type))
+                await TrySendEmailAsync(notification, ct);
+
             return MapToDto(notification);
         }
 
@@ -63,6 +84,32 @@ namespace HikeConnect.Application.Services
             return userId == Guid.Empty
                 ? Task.CompletedTask
                 : _notificationRepository.MarkAllAsReadAsync(userId, ct);
+        }
+
+        private async Task TrySendEmailAsync(Notification notification, CancellationToken ct)
+        {
+            try
+            {
+                var user = await _authService.GetUserByIdAsync(notification.UserId);
+                var email = user?.Email?.Trim();
+                if (string.IsNullOrWhiteSpace(email))
+                    return;
+
+                var body = string.IsNullOrWhiteSpace(notification.Link)
+                    ? notification.Message
+                    : $"{notification.Message}\n\nПодробнее: {notification.Link}";
+
+                await _emailSender.SendAsync(email, notification.Title, body, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Ошибка SMTP не должна ломать In-app уведомление и основной сценарий.
+                _logger.LogError(ex, "Email notification failed for user {UserId}, type {Type}.", notification.UserId, notification.Type);
+            }
         }
 
         private static string Truncate(string? value, int maxLength)

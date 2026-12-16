@@ -2,10 +2,14 @@
 
 @attribute [Authorize]
 
+@using System.Globalization
 @using System.Text.Json
+
+@implements IDisposable
 
 @inject HttpClient Http
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Новый поход - HikeConnect</PageTitle>
 
@@ -83,11 +87,33 @@
                     </div>
                 </div>
 
+                <div class="create-trip-field">
+                    <label>Точка на карте (необязательно)</label>
+                    <div class="create-trip-map-controls">
+                        <button type="button" class="create-trip-button-secondary" @onclick="ToggleMapPickerAsync" disabled="@_isSubmitting">
+                            @(_showMapPicker ? "Скрыть карту" : "Указать точку на карте")
+                        </button>
+                        @if (_latitude.HasValue && _longitude.HasValue)
+                        {
+                            <span class="create-trip-coords">
+                                @_latitude.Value.ToString("F5", CultureInfo.InvariantCulture), @_longitude.Value.ToString("F5", CultureInfo.InvariantCulture)
+                            </span>
+                            <button type="button" class="create-trip-button-secondary" @onclick="ClearLocationAsync" disabled="@_isSubmitting">
+                                Убрать точку
+                            </button>
+                        }
+                    </div>
+                    <p class="create-trip-map-hint">Кликни по карте, чтобы отметить место старта или ключевую точку маршрута.</p>
+                    @if (_showMapPicker)
+                    {
+                        <div id="create-trip-map" class="create-trip-map"></div>
+                    }
+                </div>
+
                 @if (!string.IsNullOrWhiteSpace(_statusMessage))
                 {
                     <p class="create-trip-status">@_statusMessage</p>
                 }
-
                 <div class="create-trip-actions">
                     <button type="button" class="create-trip-button-secondary" @onclick="GoBackToTrips" disabled="@_isSubmitting">
                         Отмена
@@ -115,6 +141,14 @@
     private int? _riskMin;
     private int? _riskMax;
     private int? _disciplineMin;
+
+    private static readonly (double Latitude, double Longitude) DefaultMapCenter = (56.0106, 92.8526);
+
+    private double? _latitude;
+    private double? _longitude;
+    private bool _showMapPicker;
+    private bool _mapInitialized;
+    private DotNetObjectReference<CreateTrip>? _selfRef;
 
     private bool _isSubmitting;
     private string _statusMessage = string.Empty;
@@ -162,6 +196,8 @@
         _newTrip.EndAt = _newTrip.EndAt.Date;
         _newTrip.RequiredPace = string.IsNullOrWhiteSpace(_requiredPace) ? null : _requiredPace;
         _newTrip.Filters = BuildFilters();
+        _newTrip.Latitude = _latitude;
+        _newTrip.Longitude = _longitude;
 
         var response = await Http.PostAsJsonAsync(ApiRoutes.Trip.Base, _newTrip);
         var body = await response.Content.ReadAsStringAsync();
@@ -207,6 +243,55 @@
     }
 
     private static bool IsOutOfRange(int? value) => value is < 0 or > 100;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_showMapPicker || _mapInitialized)
+            return;
+
+        _selfRef ??= DotNetObjectReference.Create(this);
+        var latitude = _latitude ?? DefaultMapCenter.Latitude;
+        var longitude = _longitude ?? DefaultMapCenter.Longitude;
+
+        await JS.InvokeVoidAsync("hikeConnectMaps.show", "create-trip-map", latitude, longitude, true, _selfRef);
+        _mapInitialized = true;
+    }
+
+    [JSInvokable]
+    public void SetLocationFromMap(double latitude, double longitude)
+    {
+        _latitude = Math.Round(latitude, 6);
+        _longitude = Math.Round(longitude, 6);
+        StateHasChanged();
+    }
+
+    private async Task ToggleMapPickerAsync()
+    {
+        _showMapPicker = !_showMapPicker;
+
+        if (!_showMapPicker && _mapInitialized)
+        {
+            await JS.InvokeVoidAsync("hikeConnectMaps.destroy", "create-trip-map");
+            _mapInitialized = false;
+        }
+    }
+
+    private async Task ClearLocationAsync()
+    {
+        _latitude = null;
+        _longitude = null;
+
+        if (_showMapPicker && _mapInitialized)
+        {
+            await JS.InvokeVoidAsync("hikeConnectMaps.destroy", "create-trip-map");
+            _mapInitialized = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _selfRef?.Dispose();
+    }
 
     private void GoBackToTrips()
     {

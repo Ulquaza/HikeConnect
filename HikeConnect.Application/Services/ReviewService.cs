@@ -13,12 +13,14 @@ namespace HikeConnect.Application.Services
         private readonly IReviewRepository _reviewRepository;
         private readonly ITripRepository _tripRepository;
         private readonly IParticipationRequestRepository _participationRequestRepository;
+        private readonly INotificationService _notificationService;
 
-        public ReviewService(IReviewRepository reviewRepository, ITripRepository tripRepository, IParticipationRequestRepository participationRequestRepository)
+        public ReviewService(IReviewRepository reviewRepository, ITripRepository tripRepository, IParticipationRequestRepository participationRequestRepository, INotificationService notificationService)
         {
             _reviewRepository = reviewRepository;
             _tripRepository = tripRepository;
             _participationRequestRepository = participationRequestRepository;
+            _notificationService = notificationService;
         }
 
         public async Task<ServiceResult<ReviewDto>> CreateAsync(Guid authorId, CreateReviewRequest request, CancellationToken ct = default)
@@ -80,6 +82,9 @@ namespace HikeConnect.Application.Services
                 return ServiceResult<ReviewDto>.Fail(ServiceError.Conflict);
             }
 
+            // Р8 1.4: уведомление о новом отзыве передаётся в NotificationService.
+            await _notificationService.CreateAsync(trip.AuthorId, "review_created", "Новый отзыв", $"Оставлен новый отзыв о походе «{trip.Name}».", $"/trip/{trip.Id}", ct);
+
             return ServiceResult<ReviewDto>.Ok(MapToDto(review));
         }
 
@@ -111,6 +116,53 @@ namespace HikeConnect.Application.Services
             return reviews.Select(MapToDto).ToList();
         }
 
+        public async Task<IReadOnlyList<ReviewDto>> GetAllAsync(CancellationToken ct = default)
+        {
+            var reviews = await _reviewRepository.GetAllAsync(ct);
+            return reviews.Select(MapToDto).ToList();
+        }
+
+        public async Task<ServiceResult<ReviewDto>> UpdateAsync(Guid id, UpdateReviewRequest request, CancellationToken ct = default)
+        {
+            if (id == Guid.Empty || request is null)
+                return ServiceResult<ReviewDto>.Fail(ServiceError.BadRequest);
+
+            if (request.AdequacyRating is < 1 or > 5 || request.StressResistance is < 1 or > 5)
+                return ServiceResult<ReviewDto>.Fail(ServiceError.BadRequest);
+
+            if (!Enum.IsDefined(request.Emotion))
+                return ServiceResult<ReviewDto>.Fail(ServiceError.BadRequest);
+
+            var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
+            if (comment is { Length: > MaxCommentLength })
+                return ServiceResult<ReviewDto>.Fail(ServiceError.BadRequest);
+
+            var existing = await _reviewRepository.GetByIdAsync(id, ct);
+            if (existing is null)
+                return ServiceResult<ReviewDto>.Fail(ServiceError.NotFound);
+
+            existing.Emotion = request.Emotion;
+            existing.AdequacyRating = request.AdequacyRating;
+            existing.StressResistance = request.StressResistance;
+            existing.Comment = comment;
+
+            await _reviewRepository.UpdateAsync(existing, ct);
+            return ServiceResult<ReviewDto>.Ok(MapToDto(existing));
+        }
+
+        public async Task<ServiceResult<bool>> DeleteAsync(Guid id, CancellationToken ct = default)
+        {
+            if (id == Guid.Empty)
+                return ServiceResult<bool>.Fail(ServiceError.BadRequest);
+
+            var existing = await _reviewRepository.GetByIdAsync(id, ct);
+            if (existing is null)
+                return ServiceResult<bool>.Fail(ServiceError.NotFound);
+
+            await _reviewRepository.DeleteAsync(id, ct);
+            return ServiceResult<bool>.Ok(true);
+        }
+
         private static ReviewDto MapToDto(Review review)
         {
             return new ReviewDto
@@ -123,6 +175,8 @@ namespace HikeConnect.Application.Services
                 AuthorUserName = review.Author?.UserName,
                 AuthorAvatarUrl = review.Author?.AvatarUrl,
                 TargetId = review.TargetId,
+                TargetFullName = review.Target?.FullName,
+                TargetUserName = review.Target?.UserName,
                 Emotion = review.Emotion,
                 AdequacyRating = review.AdequacyRating,
                 StressResistance = review.StressResistance,

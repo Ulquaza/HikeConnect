@@ -18,6 +18,10 @@
                 {
                     <NavLink class="ml-30" href="/trips">Походы</NavLink>
                     <NavLink href="/create">Организовать</NavLink>
+                    @if (Auth.IsInRole("Admin"))
+                    {
+                        <NavLink href="/admin">Админка</NavLink>
+                    }
 
                     <NavLink class="ml-30" href="@($"/user/{Auth.UserName}")">Профиль</NavLink>
                     <NavLink class="bell-link" href="/notifications" aria-label="Уведомления">

@@ -3,6 +3,7 @@ using HikeConnect.Core.Interfaces;
 using HikeConnect.Core.Settings;
 using HikeConnect.Infrastructure.Contexts;
 using HikeConnect.Infrastructure.Crm;
+using HikeConnect.Infrastructure.Email;
 using HikeConnect.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -26,9 +27,12 @@ namespace HikeConnect.Infrastructure.Configurations
             services.AddScoped<IReviewRepository, ReviewRepository>();
             services.AddScoped<INotificationRepository, NotificationRepository>();
             services.AddScoped<IMessageRepository, MessageRepository>();
+            services.AddScoped<ICrmOutboxRepository, CrmOutboxRepository>();
             services.AddScoped<ITripRepository, TripRepository>();
 
             services.Configure<CrmTwentySettings>(configuration.GetSection(CrmTwentySettings.SectionName));
+            services.Configure<SmtpSettings>(configuration.GetSection(SmtpSettings.SectionName));
+            services.AddScoped<IEmailSender, SmtpEmailSender>();
             services
                 .AddHttpClient<TwentyCrmClient>((sp, client) =>
                 {

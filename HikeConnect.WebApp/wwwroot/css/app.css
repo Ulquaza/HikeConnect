@@ -2538,3 +2538,237 @@ a:visited {
         max-width: 92%;
     }
 }
+/* ---------- Admin ---------- */
+
+.admin-page {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 24px 16px 56px;
+}
+
+.admin-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 16px 0;
+}
+
+.admin-tab {
+    padding: 9px 16px;
+    border-radius: 10px;
+    border: 1px solid #554e4b;
+    background: none;
+    color: #d7d7d7;
+    font: inherit;
+    cursor: pointer;
+}
+
+.admin-tab--active {
+    border-color: var(--main-accent-color);
+    color: #ffffff;
+    background: #3b3330;
+}
+
+.admin-status {
+    color: #d7d7d7;
+    margin: 8px 0;
+}
+
+.admin-section {
+    max-width: none;
+    text-align: left;
+    padding: 20px 22px;
+}
+
+.admin-search-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+}
+
+.admin-search-row .auth-input {
+    flex: 1;
+    min-width: 200px;
+}
+
+.admin-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+}
+
+.admin-item {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #3b3330;
+}
+
+.admin-item--column {
+    gap: 10px;
+}
+
+.admin-item-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.admin-item-title {
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.admin-link {
+    text-decoration: none;
+}
+
+.admin-link:hover {
+    text-decoration: underline;
+}
+
+.admin-item-sub {
+    color: #b9b9b9;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.admin-item-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.admin-roles {
+    display: inline-flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-right: auto;
+}
+
+.admin-role-chip {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #292523;
+    color: #d7d7d7;
+    font-size: 12px;
+}
+
+.admin-button {
+    padding: 7px 12px;
+    border-radius: 10px;
+    border: 1px solid #554e4b;
+    background: none;
+    color: #d7d7d7;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.admin-button:hover:not(:disabled) {
+    border-color: var(--main-accent-color);
+    color: #ffffff;
+}
+
+.admin-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.admin-button--danger {
+    border-color: #8a4a4a;
+    color: #ffb4b4;
+}
+
+.admin-button--danger:hover:not(:disabled) {
+    border-color: #d33b3b;
+    color: #ffffff;
+}
+
+.admin-review-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+}
+
+.admin-review-ratings {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.admin-review-ratings label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #b9b9b9;
+    font-size: 13px;
+}
+
+.admin-review-comment {
+    margin: 0;
+    color: #d7d7d7;
+    font-size: 14px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.admin-review-edit textarea {
+    resize: vertical;
+}
+
+/* ---------- Maps ---------- */
+
+.trip-map {
+    height: 320px;
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    z-index: 0;
+}
+
+.view-trip-map {
+    max-width: none;
+    text-align: left;
+}
+
+.view-trip-map h2 {
+    margin-top: 0;
+    margin-bottom: 12px;
+}
+
+.create-trip-map-controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.create-trip-coords {
+    color: #d7d7d7;
+    font-size: 14px;
+}
+
+.create-trip-map-hint {
+    margin: 0;
+    color: #8e8581;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.create-trip-map {
+    height: 280px;
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    z-index: 0;
+}
