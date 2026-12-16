@@ -24,6 +24,15 @@ namespace HikeConnect.Infrastructure.Configurations.EntityFramework
             builder.Property(e => e.StartAt)
                 .IsRequired(true);
 
+            builder.Property(e => e.EndAt)
+                .IsRequired(true);
+
+            builder.Property(e => e.RequiredPace)
+                .HasMaxLength(64)
+                .IsRequired(false);
+
+            builder.OwnsOne(e => e.Filters, owned => owned.ToJson());
+
             builder.Property(e => e.CreatedAt)
                 .IsRequired(true);
 

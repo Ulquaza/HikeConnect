@@ -1,11 +1,15 @@
-﻿@page "/create"
+@page "/create"
 
 @attribute [Authorize]
 
+@using System.Globalization
 @using System.Text.Json
+
+@implements IDisposable
 
 @inject HttpClient Http
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Новый поход - HikeConnect</PageTitle>
 
@@ -30,16 +34,86 @@
                     <InputTextArea id="tripDescription" @bind-Value="_newTrip.Description" class="auth-input create-trip-textarea" />
                 </div>
 
+                <div class="create-trip-filter-row">
+                    <div class="create-trip-field">
+                        <label for="tripStartAt">Дата начала</label>
+                        <InputDate id="tripStartAt" @bind-Value="_newTrip.StartAt" class="auth-input create-trip-date" />
+                    </div>
+
+                    <div class="create-trip-field">
+                        <label for="tripEndAt">Дата окончания</label>
+                        <InputDate id="tripEndAt" @bind-Value="_newTrip.EndAt" class="auth-input create-trip-date" />
+                    </div>
+                </div>
+
                 <div class="create-trip-field">
-                    <label for="tripStartAt">Дата начала</label>
-                    <InputDate id="tripStartAt" @bind-Value="_newTrip.StartAt" class="auth-input create-trip-date" />
+                    <label for="tripPace">Требуемый темп</label>
+                    <select id="tripPace" class="auth-input" @bind="_requiredPace">
+                        <option value="">Без требования</option>
+                        <option value="pace_comfort">Комфортный</option>
+                        <option value="pace_balanced">Сбалансированный</option>
+                        <option value="pace_sport">Спортивный</option>
+                    </select>
+                </div>
+
+                <div class="create-trip-field">
+                    <label>Требования к стилю участника (необязательно)</label>
+
+                    <div class="create-trip-filters">
+                        <div class="create-trip-filter-field">
+                            <label for="tripConflict">Поведение в конфликте</label>
+                            <select id="tripConflict" class="auth-input" @bind="_conflictStrategy">
+                                <option value="">Не важно</option>
+                                <option value="conflict_compromise">Компромиссный диалог</option>
+                                <option value="conflict_direct">Прямой диалог</option>
+                                <option value="conflict_avoid">Избегание конфликтов</option>
+                            </select>
+                        </div>
+
+                        <div class="create-trip-filter-row create-trip-filter-row--three">
+                            <div>
+                                <label for="tripRiskMin">Риск от, %</label>
+                                <input id="tripRiskMin" type="number" min="0" max="100" class="auth-input" @bind="_riskMin" />
+                            </div>
+                            <div>
+                                <label for="tripRiskMax">Риск до, %</label>
+                                <input id="tripRiskMax" type="number" min="0" max="100" class="auth-input" @bind="_riskMax" />
+                            </div>
+                            <div>
+                                <label for="tripDiscMin">Дисциплина от, %</label>
+                                <input id="tripDiscMin" type="number" min="0" max="100" class="auth-input" @bind="_disciplineMin" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="create-trip-field">
+                    <label>Точка на карте (необязательно)</label>
+                    <div class="create-trip-map-controls">
+                        <button type="button" class="create-trip-button-secondary" @onclick="ToggleMapPickerAsync" disabled="@_isSubmitting">
+                            @(_showMapPicker ? "Скрыть карту" : "Указать точку на карте")
+                        </button>
+                        @if (_latitude.HasValue && _longitude.HasValue)
+                        {
+                            <span class="create-trip-coords">
+                                @_latitude.Value.ToString("F5", CultureInfo.InvariantCulture), @_longitude.Value.ToString("F5", CultureInfo.InvariantCulture)
+                            </span>
+                            <button type="button" class="create-trip-button-secondary" @onclick="ClearLocationAsync" disabled="@_isSubmitting">
+                                Убрать точку
+                            </button>
+                        }
+                    </div>
+                    <p class="create-trip-map-hint">Кликни по карте, чтобы отметить место старта или ключевую точку маршрута.</p>
+                    @if (_showMapPicker)
+                    {
+                        <div id="create-trip-map" class="create-trip-map"></div>
+                    }
                 </div>
 
                 @if (!string.IsNullOrWhiteSpace(_statusMessage))
                 {
                     <p class="create-trip-status">@_statusMessage</p>
                 }
-
                 <div class="create-trip-actions">
                     <button type="button" class="create-trip-button-secondary" @onclick="GoBackToTrips" disabled="@_isSubmitting">
                         Отмена
@@ -59,8 +133,23 @@
     {
         Name = string.Empty,
         Description = string.Empty,
-        StartAt = DateTime.Today
+        StartAt = DateTime.Today,
+        EndAt = DateTime.Today
     };
+    private string _requiredPace = string.Empty;
+    private string _conflictStrategy = string.Empty;
+    private int? _riskMin;
+    private int? _riskMax;
+    private int? _disciplineMin;
+
+    private static readonly (double Latitude, double Longitude) DefaultMapCenter = (56.0106, 92.8526);
+
+    private double? _latitude;
+    private double? _longitude;
+    private bool _showMapPicker;
+    private bool _mapInitialized;
+    private DotNetObjectReference<CreateTrip>? _selfRef;
+
     private bool _isSubmitting;
     private string _statusMessage = string.Empty;
 
@@ -69,15 +158,32 @@
     private async Task HandleCreateTripSubmitAsync()
     {
         if (_isSubmitting)
-        {
             return;
-        }
 
         if (string.IsNullOrWhiteSpace(_newTrip.Name) ||
             string.IsNullOrWhiteSpace(_newTrip.Description) ||
-            _newTrip.StartAt == default)
+            _newTrip.StartAt == default ||
+            _newTrip.EndAt == default)
         {
-            _statusMessage = "Заполни название, описание и дату начала.";
+            _statusMessage = "Заполни название, описание и обе даты похода.";
+            return;
+        }
+
+        if (_newTrip.EndAt.Date < _newTrip.StartAt.Date)
+        {
+            _statusMessage = "Дата окончания не может быть раньше даты начала.";
+            return;
+        }
+
+        if (IsOutOfRange(_riskMin) || IsOutOfRange(_riskMax) || IsOutOfRange(_disciplineMin))
+        {
+            _statusMessage = "Значения требований должны быть от 0 до 100.";
+            return;
+        }
+
+        if (_riskMin.HasValue && _riskMax.HasValue && _riskMin > _riskMax)
+        {
+            _statusMessage = "Минимальный риск не может быть больше максимального.";
             return;
         }
 
@@ -86,15 +192,21 @@
 
         _newTrip.Name = _newTrip.Name.Trim();
         _newTrip.Description = _newTrip.Description.Trim();
+        _newTrip.StartAt = _newTrip.StartAt.Date;
+        _newTrip.EndAt = _newTrip.EndAt.Date;
+        _newTrip.RequiredPace = string.IsNullOrWhiteSpace(_requiredPace) ? null : _requiredPace;
+        _newTrip.Filters = BuildFilters();
+        _newTrip.Latitude = _latitude;
+        _newTrip.Longitude = _longitude;
 
         var response = await Http.PostAsJsonAsync(ApiRoutes.Trip.Base, _newTrip);
         var body = await response.Content.ReadAsStringAsync();
-        Trip? createdTrip = null;
+        TripDto? createdTrip = null;
         if (!string.IsNullOrWhiteSpace(body))
         {
             try
             {
-                createdTrip = JsonSerializer.Deserialize<Trip>(body, JsonOptions);
+                createdTrip = JsonSerializer.Deserialize<TripDto>(body, JsonOptions);
             }
             catch (JsonException)
             {
@@ -110,6 +222,75 @@
 
         _statusMessage = "Не удалось создать поход. Проверь данные и попробуй еще раз.";
         _isSubmitting = false;
+    }
+
+    private TripFilters? BuildFilters()
+    {
+        var filters = new TripFilters
+        {
+            ConflictStrategy = string.IsNullOrWhiteSpace(_conflictStrategy) ? null : _conflictStrategy,
+            RiskToleranceMin = _riskMin,
+            RiskToleranceMax = _riskMax,
+            DisciplineMin = _disciplineMin
+        };
+
+        return filters.ConflictStrategy is null &&
+               filters.RiskToleranceMin is null &&
+               filters.RiskToleranceMax is null &&
+               filters.DisciplineMin is null
+            ? null
+            : filters;
+    }
+
+    private static bool IsOutOfRange(int? value) => value is < 0 or > 100;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_showMapPicker || _mapInitialized)
+            return;
+
+        _selfRef ??= DotNetObjectReference.Create(this);
+        var latitude = _latitude ?? DefaultMapCenter.Latitude;
+        var longitude = _longitude ?? DefaultMapCenter.Longitude;
+
+        await JS.InvokeVoidAsync("hikeConnectMaps.show", "create-trip-map", latitude, longitude, true, _selfRef);
+        _mapInitialized = true;
+    }
+
+    [JSInvokable]
+    public void SetLocationFromMap(double latitude, double longitude)
+    {
+        _latitude = Math.Round(latitude, 6);
+        _longitude = Math.Round(longitude, 6);
+        StateHasChanged();
+    }
+
+    private async Task ToggleMapPickerAsync()
+    {
+        _showMapPicker = !_showMapPicker;
+
+        if (!_showMapPicker && _mapInitialized)
+        {
+            await JS.InvokeVoidAsync("hikeConnectMaps.destroy", "create-trip-map");
+            _mapInitialized = false;
+        }
+    }
+
+    private async Task ClearLocationAsync()
+    {
+        _latitude = null;
+        _longitude = null;
+
+        if (_showMapPicker && _mapInitialized)
+        {
+            await JS.InvokeVoidAsync("hikeConnectMaps.destroy", "create-trip-map");
+            _mapInitialized = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _selfRef?.Dispose();
     }
 
     private void GoBackToTrips()

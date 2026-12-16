@@ -1,4 +1,4 @@
-﻿namespace HikeConnect.WebApp.Routing
+namespace HikeConnect.WebApp.Routing
 {
     public static class ApiRoutes
     {
@@ -10,7 +10,7 @@
             public const string Refresh = "auth/refresh";
             public const string UserById = "auth/user/";
             public const string UserByUsername = "auth/user/username/";
-            public const string UpdateBio = "auth/user/bio";
+            public const string UpdateProfile = "auth/user/profile";
         }
 
         // Сегменты совпадают с api/[controller] в ASP.NET (имя класса без «Controller», без дефисов).
@@ -18,7 +18,7 @@
         {
             public const string Base = "behavioralprofile";
             public const string Me = "behavioralprofile/me";
-            public const string Survey = "behavioralprofile/survey";
+            public const string History = "behavioralprofile/me/history";
             public const string ById = "behavioralprofile/";
             public const string ByUserId = "behavioralprofile/user/";
         }
@@ -47,11 +47,37 @@
             public const string ById = "trip/";
             public static string Publish(Guid id) => $"trip/{id}/publish";
             public static string Unpublish(Guid id) => $"trip/{id}/unpublish";
+            public static string History(Guid userId) => $"trip/history/{userId}";
         }
 
-        public static class Test
+        public static class Review
         {
-            public const string Base = "test";
+            public const string Base = "review";
+            public static string ById(Guid id) => $"review/{id}";
+            public static string ByUser(Guid userId) => $"review/user/{userId}";
+            public static string ByTrip(Guid tripId) => $"review/trip/{tripId}";
+        }
+
+        public static class Admin
+        {
+            public const string Users = "admin/users";
+            public static string UserRole(Guid id) => $"admin/users/{id}/role";
+            public static string DeleteUser(Guid id) => $"admin/users/{id}";
+        }
+
+        public static class Notification
+        {
+            public const string Base = "notification";
+            public const string UnreadCount = "notification/unread-count";
+            public const string ReadAll = "notification/read-all";
+            public static string Read(Guid id) => $"notification/{id}/read";
+        }
+
+        public static class Chat
+        {
+            public static string Thread(Guid tripId, Guid interlocutorId) => $"chat/{tripId}/messages/{interlocutorId}";
+            public static string Messages(Guid tripId) => $"chat/{tripId}/messages";
+            public static string Unread(Guid tripId) => $"chat/{tripId}/unread";
         }
     }
 }
