@@ -46,7 +46,37 @@ namespace HikeConnect.Api.Controllers
             return Ok(reviews);
         }
 
-        private IActionResult ToActionResult(ServiceResult<ReviewDto> result)
+        /// <summary>Все отзывы для админской вкладки (Р2 F6).</summary>
+        [Authorize(Roles = "Admin")]
+        [HttpGet]
+        public async Task<IActionResult> GetAll(CancellationToken ct)
+        {
+            var reviews = await _reviewService.GetAllAsync(ct);
+            return Ok(reviews);
+        }
+
+        /// <summary>Редактирование отзыва доступно только администратору (Р2 F1, F6).</summary>
+        [Authorize(Roles = "Admin")]
+        [HttpPut("{id:guid}")]
+        public async Task<IActionResult> Update(Guid id, [FromBody] UpdateReviewRequest request, CancellationToken ct)
+        {
+            var result = await _reviewService.UpdateAsync(id, request, ct);
+            return ToActionResult(result);
+        }
+
+        /// <summary>Удаление отзыва доступно только администратору (Р2 F1, F6).</summary>
+        [Authorize(Roles = "Admin")]
+        [HttpDelete("{id:guid}")]
+        public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+        {
+            var result = await _reviewService.DeleteAsync(id, ct);
+            if (!result.IsSuccess)
+                return ToActionResult(result);
+
+            return NoContent();
+        }
+
+        private IActionResult ToActionResult<T>(ServiceResult<T> result)
         {
             if (result.IsSuccess)
             {
