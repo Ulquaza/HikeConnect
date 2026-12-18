@@ -2762,6 +2762,10 @@ a:visited {
     margin-bottom: 12px;
 }
 
+.leaflet-control-attribution .leaflet-attribution-flag {
+    display: none !important;
+}
+
 .create-trip-map-controls {
     display: flex;
     gap: 10px;

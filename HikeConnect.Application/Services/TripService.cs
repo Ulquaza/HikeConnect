@@ -39,10 +39,12 @@ namespace HikeConnect.Application.Services
             if (request is null)
                 return null;
 
-            var startAt = ToUtcTimestamp(request.StartAt);
-            var endAt = ToUtcTimestamp(request.EndAt);
+            if (!TryNormalizeTripDate(request.StartAt, out var startAt) ||
+                !TryNormalizeTripDate(request.EndAt, out var endAt) ||
+                startAt <= DateTime.UtcNow)
+                return null;
 
-            if (!TryValidateAndNormalize(request.EndAt, startAt, endAt, request.RequiredPace, request.Filters,
+            if (!TryValidateAndNormalize(startAt, endAt, request.RequiredPace, request.Filters,
                     out var requiredPace, out var filters) ||
                 !TryNormalizeLocation(request.Latitude, request.Longitude, out var latitude, out var longitude))
                 return null;
@@ -200,10 +202,12 @@ namespace HikeConnect.Application.Services
             if (DateTime.UtcNow >= trip.StartAt)
                 return ServiceResult<Trip>.Fail(ServiceError.Conflict);
 
-            var startAt = ToUtcTimestamp(request.StartAt);
-            var endAt = ToUtcTimestamp(request.EndAt);
+            if (!TryNormalizeTripDate(request.StartAt, out var startAt) ||
+                !TryNormalizeTripDate(request.EndAt, out var endAt) ||
+                startAt <= DateTime.UtcNow)
+                return ServiceResult<Trip>.Fail(ServiceError.BadRequest);
 
-            if (!TryValidateAndNormalize(request.EndAt, startAt, endAt, request.RequiredPace, request.Filters,
+            if (!TryValidateAndNormalize(startAt, endAt, request.RequiredPace, request.Filters,
                     out var requiredPace, out var filters) ||
                 !TryNormalizeLocation(request.Latitude, request.Longitude, out var latitude, out var longitude))
                 return ServiceResult<Trip>.Fail(ServiceError.BadRequest);
@@ -289,12 +293,12 @@ namespace HikeConnect.Application.Services
                 && left.DisciplineMin == right.DisciplineMin;
         }
 
-        private static bool TryValidateAndNormalize(DateTime rawEndAt, DateTime startAt, DateTime endAt, string? requiredPace, TripFilters? filters, out string? normalizedPace, out TripFilters? normalizedFilters)
+        private static bool TryValidateAndNormalize(DateTime startAt, DateTime endAt, string? requiredPace, TripFilters? filters, out string? normalizedPace, out TripFilters? normalizedFilters)
         {
             normalizedPace = null;
             normalizedFilters = null;
 
-            if (rawEndAt == default || endAt < startAt)
+            if (endAt < startAt)
                 return false;
 
             if (!string.IsNullOrWhiteSpace(requiredPace))
@@ -362,15 +366,18 @@ namespace HikeConnect.Application.Services
         private static bool IsValidPercent(int? value) => value is null or >= 0 and <= 100;
 
         /// <summary>
-        /// Npgsql (PostgreSQL timestamptz) принимает только UTC; Blazor InputDate даёт Local.
+        /// Даты похода — date-only в UTC (полночь UTC), как и в планировщике жизненного цикла.
+        /// Локальные DateTime со смещением отклоняются, чтобы не сдвигать дату на предыдущий день.
         /// </summary>
-        private static DateTime ToUtcTimestamp(DateTime value) =>
-            value.Kind switch
-            {
-                DateTimeKind.Utc => value,
-                DateTimeKind.Local => value.ToUniversalTime(),
-                DateTimeKind.Unspecified => DateTime.SpecifyKind(value, DateTimeKind.Utc),
-                _ => value.ToUniversalTime()
-            };
+        private static bool TryNormalizeTripDate(DateTime value, out DateTime normalized)
+        {
+            normalized = default;
+
+            if (value == default || value.Kind == DateTimeKind.Local)
+                return false;
+
+            normalized = DateTime.SpecifyKind(value.Date, DateTimeKind.Utc);
+            return true;
+        }
     }
 }

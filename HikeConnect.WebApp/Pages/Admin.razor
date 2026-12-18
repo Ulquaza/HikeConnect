@@ -47,7 +47,10 @@
                         <li class="admin-item">
                             <div class="admin-item-head">
                                 <span class="admin-item-title">@user.FullName</span>
-                                <span class="admin-item-sub">@user.UserName · @user.Email · с @user.RegisteredAt.ToLocalTime().ToString("dd.MM.yyyy")</span>
+                                <span class="admin-item-sub">
+                                    <a class="admin-link" href="@($"/user/{Uri.EscapeDataString(user.UserName)}")">@user.UserName</a>
+                                    · @user.Email · с @user.RegisteredAt.ToLocalTime().ToString("dd.MM.yyyy")
+                                </span>
                             </div>
                             <div class="admin-item-actions">
                                 <span class="admin-roles">

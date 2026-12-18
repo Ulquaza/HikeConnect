@@ -133,8 +133,8 @@
     {
         Name = string.Empty,
         Description = string.Empty,
-        StartAt = DateTime.Today,
-        EndAt = DateTime.Today
+        StartAt = DateTime.Today.AddDays(1),
+        EndAt = DateTime.Today.AddDays(1)
     };
     private string _requiredPace = string.Empty;
     private string _conflictStrategy = string.Empty;
@@ -169,7 +169,16 @@
             return;
         }
 
-        if (_newTrip.EndAt.Date < _newTrip.StartAt.Date)
+        var startAtUtc = DateTime.SpecifyKind(_newTrip.StartAt.Date, DateTimeKind.Utc);
+        var endAtUtc = DateTime.SpecifyKind(_newTrip.EndAt.Date, DateTimeKind.Utc);
+
+        if (startAtUtc <= DateTime.UtcNow)
+        {
+            _statusMessage = "Дата начала уже наступила — выбери более позднюю дату.";
+            return;
+        }
+
+        if (endAtUtc < startAtUtc)
         {
             _statusMessage = "Дата окончания не может быть раньше даты начала.";
             return;
@@ -192,8 +201,8 @@
 
         _newTrip.Name = _newTrip.Name.Trim();
         _newTrip.Description = _newTrip.Description.Trim();
-        _newTrip.StartAt = _newTrip.StartAt.Date;
-        _newTrip.EndAt = _newTrip.EndAt.Date;
+        _newTrip.StartAt = startAtUtc;
+        _newTrip.EndAt = endAtUtc;
         _newTrip.RequiredPace = string.IsNullOrWhiteSpace(_requiredPace) ? null : _requiredPace;
         _newTrip.Filters = BuildFilters();
         _newTrip.Latitude = _latitude;

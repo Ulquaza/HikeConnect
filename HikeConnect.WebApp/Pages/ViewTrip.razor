@@ -38,12 +38,27 @@ else
 
             @if (_isAuthor)
             {
-                <button type="button"
-                        class="view-trip-join-button"
-                        disabled="@_isTripStatusChanging"
-                        @onclick="ToggleTripPublishStateAsync">
-                    @_tripPublishButtonText
-                </button>
+                @if (CanToggleTripSet)
+                {
+                    <button type="button"
+                            class="view-trip-join-button"
+                            disabled="@_isTripStatusChanging"
+                            @onclick="ToggleTripPublishStateAsync">
+                        @_tripPublishButtonText
+                    </button>
+                }
+                else if (_trip.Status == TripStatus.Completed)
+                {
+                    <button type="button" class="view-trip-join-button" disabled>
+                        Поход завершён
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="view-trip-join-button" disabled>
+                        Набор закрыт
+                    </button>
+                }
             }
             else if (_myPendingRequestId.HasValue)
             {
@@ -54,7 +69,7 @@ else
                     @(_isJoining ? "Отменяем..." : "Отменить заявку")
                 </button>
             }
-            else if (_trip.Status != TripStatus.Planned)
+            else if (_trip.Status != TripStatus.Planned || DateTime.UtcNow >= _trip.StartAt)
             {
                 <button type="button" class="view-trip-join-button" disabled>
                     Набор закрыт
@@ -150,7 +165,7 @@ else
             <CompatibilityPanel Percentage="_compatibilityReport?.CompatibilityPercentage"
                                 RiskPoints="_compatibilityReport?.RiskPoints"
                                 MatchPoints="_compatibilityReport?.MatchPoints"
-                                SummaryText="_compatibilityReport?.SummaryText" />
+                                SummaryText="@(_compatibilityReport?.SummaryText)" />
 
             @if (_myRequestStatus is ParticipationRequestStatus.Pending or ParticipationRequestStatus.Approved)
             {
@@ -396,6 +411,11 @@ else
     private readonly HashSet<Guid> _processingRequestIds = [];
     private readonly Dictionary<Guid, int> _chatUnread = new();
 
+    private bool CanToggleTripSet =>
+        _trip is not null &&
+        (_trip.Status is TripStatus.Planned or TripStatus.Ongoing) &&
+        DateTime.UtcNow < _trip.StartAt;
+
     private bool HasRequirements =>
         _trip is not null &&
         (!string.IsNullOrWhiteSpace(_trip.RequiredPace) ||
@@ -596,9 +616,12 @@ else
             return;
         }
 
-        _tripPublishButtonText = _trip.Status == TripStatus.Ongoing
-            ? "Открыть набор"
-            : "Закрыть набор";
+        _tripPublishButtonText = _trip.Status switch
+        {
+            TripStatus.Ongoing => "Открыть набор",
+            TripStatus.Planned => "Закрыть набор",
+            _ => "Поход завершён"
+        };
     }
 
     private async Task EnsureCompatibilityReportAsync()
