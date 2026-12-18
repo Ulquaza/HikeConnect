@@ -13,6 +13,13 @@ window.hikeConnectMaps = {
         this.destroy(elementId);
 
         var map = L.map(element, { scrollWheelZoom: false }).setView([lat, lon], 11);
+
+        if (map.attributionControl) {
+            map.attributionControl.setPrefix(
+                '<a href="https://leafletjs.com" title="A JavaScript library for interactive maps" target="_blank" rel="noopener">Leaflet</a>'
+            );
+        }
+
         L.tileLayer(this._tileUrl, {
             maxZoom: 19,
             attribution: this._attribution

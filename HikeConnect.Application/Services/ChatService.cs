@@ -80,8 +80,6 @@ namespace HikeConnect.Application.Services
             var candidateId = ResolveCandidateId(trip, callerId, request.RecipientId);
             if (candidateId is null)
                 return ServiceResult<MessageDto>.Fail(ServiceError.Forbidden);
-            if (candidateId == callerId)
-                return ServiceResult<MessageDto>.Fail(ServiceError.BadRequest);
 
             var participation = await _participationRequestRepository.GetByTripAndUserAsync(tripId, candidateId.Value, ct);
             if (participation is null)
