@@ -109,7 +109,7 @@ else
             <CompatibilityPanel Percentage="_compatibilityReport?.CompatibilityPercentage"
                                 RiskPoints="_compatibilityReport?.RiskPoints"
                                 MatchPoints="_compatibilityReport?.MatchPoints"
-                                SummaryText="_compatibilityReport?.SummaryText" />
+                                SummaryText="@(_compatibilityReport?.SummaryText)" />
         }
 
         <section class="card user-profile-reviews">

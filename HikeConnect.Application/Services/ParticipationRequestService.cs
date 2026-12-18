@@ -39,8 +39,8 @@ namespace HikeConnect.Application.Services
             if (trip is null || trip.AuthorId == userId)
                 return null;
 
-            // Заявки принимаются только когда набор открыт (Р7 табл. 1).
-            if (trip.Status != TripStatus.Planned)
+            // Заявки принимаются только когда набор открыт и поход ещё не начался (Р7 табл. 1).
+            if (trip.Status != TripStatus.Planned || DateTime.UtcNow >= trip.StartAt)
                 return null;
 
             // Повторная подача заявки на тот же поход не допускается (Р2 T3).
